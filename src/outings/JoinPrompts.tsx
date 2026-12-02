@@ -13,7 +13,7 @@ export const inHours = (h: number) => localInput(new Date(Date.now() + h * 3_600
 
 export default function JoinPrompts({ value, onChange }: { value: Prompting; onChange: (next: Prompting) => void }) {
   const field = 'rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2'
-  const radii = RADII.some((r) => r.m === value.radiusM) ? RADII : [...RADII, { m: value.radiusM, label: `${value.radiusM / 1000} km`, hint: 'current' }]
+  const radii = RADII.some((r) => r.m === value.radiusM) ? RADII : [...RADII, { m: value.radiusM, label: value.radiusM < 1000 ? `${value.radiusM} m` : `${value.radiusM / 1000} km`, hint: 'current' }]
   return (
     <div className="flex flex-col gap-3">
       <label className="flex items-center gap-3">

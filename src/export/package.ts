@@ -16,6 +16,8 @@ import { loadPhotoBlob } from '../lib/photoUrl'
 import { describeStorage, placementOf } from '../boxes/store'
 import type { ExportPrefs } from '../lib/prefs'
 import {
+  EVENT_COLUMNS,
+  eventExportRow,
   MULTIMEDIA_COLUMNS,
   LOCATION_CHECK_COLUMNS,
   OCCURRENCE_COLUMNS,
@@ -164,6 +166,9 @@ ${count} specimen(s), ${photoCount} image(s).
 
 occurrence.csv   One row per specimen (Darwin Core terms), with the terms of
                  its collecting event (dwc:Event).
+events.csv       One row per collecting event, shared (parent) events included.
+                 A planned event's surveyed line or area is in footprintWKT, and
+                 its surveyed width in dynamicProperties.
 multimedia.csv   One row per specimen photo, linked by occurrenceID.
 subsamples.csv   One row per subsample (e.g. a fin clip in a 2 mL tube),
                  linked to its specimen by materialEntityID and occurrenceID
@@ -273,6 +278,10 @@ export async function buildPackage(
     'multimedia.csv': strToU8(BOM + multimedia),
     'subsamples.csv': strToU8(BOM + toCsv(SUBSAMPLE_COLUMNS, subsampleRows)),
   }
+  const used = new Set([...items.flatMap((it) => it.event?.id ?? []), ...subsamples.flatMap((s) => s.eventId ?? [])])
+  const own = (await db.events.bulkGet([...used])).filter((e) => !!e)
+  const shared = (await db.events.bulkGet([...new Set(own.flatMap((e) => e.parentEventId ?? []))])).filter((e) => !!e)
+  if (own.length) files['events.csv'] = strToU8(BOM + toCsv(EVENT_COLUMNS, [...shared, ...own].map((e) => eventExportRow(e))))
   if (links.length) files['relationships.csv'] = strToU8(BOM + toCsv(RELATIONSHIP_COLUMNS, links))
   const checkedTags = [...specimens.map((v) => v.tagId), ...subsamples.map((s) => s.tagId)]
   const checks = (await db.scans.where('tagId').anyOf(checkedTags).toArray())

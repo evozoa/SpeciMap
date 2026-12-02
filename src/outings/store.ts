@@ -83,6 +83,22 @@ export async function startJoining(
   })
 }
 
+/** What an outing is called: its plan's name, else its place. */
+export const outingTitle = (e: LocalEvent | undefined | null, o?: Pick<LocalOuting, 'title'> | null) =>
+  e?.title || e?.locality || o?.title || 'Shared event'
+
+const ANSWERED = 'promptsAnswered'
+
+/** Outings this phone has been asked about: each is asked once. */
+export async function answeredPrompts(db: SpeciMapDB = defaultDb): Promise<string[]> {
+  return ((await db.meta.get(ANSWERED))?.value as string[] | undefined) ?? []
+}
+
+export async function rememberAnswer(id: string, db: SpeciMapDB = defaultDb) {
+  const ids = await answeredPrompts(db)
+  if (!ids.includes(id)) await db.meta.put({ key: ANSWERED, value: [...ids, id].slice(-100) })
+}
+
 /**
  * New captures go to this outing. Field notes from something else stop being
  * active, so a morning's solo event never pulls the team's specimens away
@@ -90,6 +106,7 @@ export async function startJoining(
  */
 export async function setActiveOuting(id: string, db: SpeciMapDB = defaultDb) {
   await db.meta.put({ key: 'activeOuting', value: id })
+  await rememberAnswer(id, db)
   const active = (await db.meta.get('activeEvent'))?.value as { id: string } | undefined
   if (active && (await db.events.get(active.id))?.parentEventId !== id) await db.meta.delete('activeEvent')
 }

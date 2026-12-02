@@ -27,6 +27,7 @@ import { incomingTransfers, refreshMemberships } from '../custody/api'
 import { getPrefs } from '../lib/prefs'
 import { outingTransport } from '../outings/api'
 import { getActiveOuting } from '../outings/store'
+import { pullPlans } from '../plans/api'
 import { pushJoins, refreshOutings } from '../outings/sync'
 
 export const syncEngine = new SyncEngine(db, supabaseTransport)
@@ -92,6 +93,7 @@ async function syncOnce(): Promise<void> {
   }
   try {
     await refreshOutings(data.session.user.id, outingTransport, db)
+    await pullPlans()
   } catch (err) {
     console.warn('Refreshing teams failed', err)
   }

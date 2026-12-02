@@ -7,7 +7,7 @@ import { db, type Taxon } from '../db/schema'
 import { REUSE_HOURS, REUSE_METRES, distanceMetres } from '../specimens/view'
 import { getActiveEvent } from '../events/store'
 import { alreadyHave } from '../outings/list'
-import { eventForCapture, getActiveOuting } from '../outings/store'
+import { eventForCapture, getActiveOuting, outingTitle } from '../outings/store'
 import { useTeam } from '../outings/useTeam'
 import { getPrefs } from '../lib/prefs'
 import { rememberLastSpecimen } from '../tags/rank'
@@ -76,7 +76,7 @@ export default function CapturePage() {
   const activeEvent = useLiveQuery(() => getActiveEvent(), [], null)
   const outing = useLiveQuery(async () => {
     const o = await getActiveOuting()
-    return o ? { id: o.id, title: (await db.events.get(o.id))?.locality || o.title || 'Shared event' } : null
+    return o ? { id: o.id, title: outingTitle(await db.events.get(o.id), o) } : null
   }, [], null)
   const team = useTeam(outing?.id, userId)
   const hereNow = geo.fix ? { lat: geo.fix.lat, lng: geo.fix.lng } : null

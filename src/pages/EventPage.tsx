@@ -23,9 +23,10 @@ import { formatTagId, parseTagId } from '../lib/tagid'
 import LocationPicker from '../map/LocationPicker'
 import { buildSpecimens } from '../specimens/view'
 import { useTeam } from '../outings/useTeam'
-import { getActiveOuting, setEventOuting } from '../outings/store'
+import { getActiveOuting, outingTitle, setEventOuting } from '../outings/store'
 import { eventSync } from '../sync/triggers'
 import { tagRole } from '../tags/rank'
+import PlanPrompt from '../plans/PlanPrompt'
 import OutingPage from './OutingPage'
 
 export const kick = () => void eventSync.kick()
@@ -173,7 +174,7 @@ function FieldNotesPage() {
   const outings = useLiveQuery(async () => {
     const rows = await db.outings.filter((o) => o.status !== 'failed').toArray()
     const evs = await db.events.bulkGet(rows.map((o) => o.id))
-    return rows.map((o, i) => ({ id: o.id, title: evs[i]?.locality || o.title || 'Shared event', date: evs[i]?.eventDate ?? o.at }))
+    return rows.map((o, i) => ({ id: o.id, title: outingTitle(evs[i], o), date: evs[i]?.eventDate ?? o.at }))
   }, [], [])
   const team = useTeam(event?.parentEventId ?? undefined, session?.user.id)
   const needsFix = mine && event.decimalLatitude == null
@@ -249,6 +250,10 @@ function FieldNotesPage() {
           </button>
         )}
       </div>}
+
+      {mine && isActive && !event.parentEventId && (
+        <PlanPrompt onJoined={(o) => void setEventOuting(event.id, o).then(() => setActiveEvent(event.id)).then(kick)} />
+      )}
 
       {mine && outings.length > 0 && (
         <label className="flex flex-col gap-1 rounded-lg bg-sky-50 p-4 text-sm">

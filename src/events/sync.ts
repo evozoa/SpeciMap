@@ -5,6 +5,7 @@
  * event edited mid-upload is sent again.
  */
 import type { LocalEvent, LocalEventPhoto, SpeciMapDB } from '../db/schema'
+import type { Footprint } from '../plans/geo'
 import { TerminalSyncError } from '../sync/engine'
 
 export interface RemoteEvent {
@@ -12,6 +13,11 @@ export interface RemoteEvent {
   tag_id: string | null
   parent_event_id: string | null
   is_outing?: boolean
+  /** Set by the server when a planned visit starts; never sent from here. */
+  plan_id?: string | null
+  title?: string | null
+  footprint?: Footprint | null
+  survey_width_m?: number | null
   created_by: string
   field_number: string | null
   recorded_by: string | null
@@ -76,6 +82,10 @@ export function fromRemote(r: RemoteEvent): LocalEvent {
     tagId: r.tag_id,
     parentEventId: r.parent_event_id,
     ...(r.is_outing ? { isOuting: true } : {}),
+    ...(r.plan_id ? { planId: r.plan_id } : {}),
+    ...(r.title ? { title: r.title } : {}),
+    ...(r.footprint ? { footprint: r.footprint } : {}),
+    ...(r.survey_width_m ? { surveyWidthM: r.survey_width_m } : {}),
     createdBy: r.created_by,
     fieldNumber: text(r.field_number),
     recordedBy: text(r.recorded_by),
@@ -188,7 +198,7 @@ export class EventSyncRunner {
       const local = await this.db.events.bulkGet(remote.map((r) => r.id))
       // Notes taken while waiting to join an outing: the server doesn't have
       // that link yet, so keep ours.
-      const waiting = new Set(await this.db.outings.where('status').anyOf('joining', 'asking').primaryKeys())
+      const waiting = new Set(await this.db.outings.where('status').anyOf('joining', 'asking', 'starting').primaryKeys())
       await this.db.events.bulkPut(
         remote.flatMap((r, i) => {
           const mine = local[i]

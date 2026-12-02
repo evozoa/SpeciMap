@@ -9,9 +9,10 @@ import { endEvent, setEventLocationIfMissing, updateEvent } from '../events/stor
 import { localInput } from '../lib/localInput'
 import { formatTagId } from '../lib/tagid'
 import LocationPicker from '../map/LocationPicker'
+import ShapeMap from '../plans/ShapeMap'
 import JoinPrompts, { type Prompting } from '../outings/JoinPrompts'
 import { answerRequest, leaveOuting, removePerson, saveSettings } from '../outings/api'
-import { clearActiveOuting, getActiveOuting, joinLink, setActiveOuting } from '../outings/store'
+import { clearActiveOuting, getActiveOuting, joinLink, outingTitle, setActiveOuting } from '../outings/store'
 import { useTeam } from '../outings/useTeam'
 import { syncAll } from '../sync/triggers'
 import { Field, kick, Section } from './EventPage'
@@ -75,6 +76,8 @@ export default function OutingPage({ id }: { id: string }) {
   const event = useLiveQuery(async () => (await db.events.get(id)) ?? null, [id])
   const outing = useLiveQuery(async () => (await db.outings.get(id)) ?? null, [id])
   const active = useLiveQuery(async () => (await getActiveOuting())?.id === id, [id], false)
+  const planId = event?.planId ?? outing?.planId
+  const plan = useLiveQuery(async () => (planId ? await db.plans.get(planId) : undefined), [planId])
   const team = useTeam(id, userId)
   const mine = !!event && event.createdBy === userId
   const geo = useGeoWatch(mine && event.decimalLatitude == null)
@@ -89,7 +92,7 @@ export default function OutingPage({ id }: { id: string }) {
 
   if (event === undefined || outing === undefined || !team) return null
   const on = outing?.status === 'owner' || outing?.status === 'member'
-  const waiting = outing?.status === 'joining' || outing?.status === 'asking'
+  const waiting = outing?.status === 'joining' || outing?.status === 'asking' || outing?.status === 'starting'
 
   /** Team changes happen on the server; then fetch the result. */
   async function act(work: () => Promise<void>) {
@@ -116,11 +119,16 @@ export default function OutingPage({ id }: { id: string }) {
         <Link to="/" className="text-slate-600 underline">
           ← Events
         </Link>
-        <h1 className="text-xl font-bold">{event?.locality || outing?.title || 'Shared event'}</h1>
+        <h1 className="text-xl font-bold">{outingTitle(event, outing)}</h1>
         <p className="text-slate-600">
           {new Date(event?.eventDate ?? outing?.at ?? Date.now()).toLocaleString()}
           {event?.eventEnd && ` to ${new Date(event.eventEnd).toLocaleString()}`}
         </p>
+        {plan && (
+          <Link to={`/plan/${plan.id}`} className="text-teal-700 underline">
+            Planned event and other visits
+          </Link>
+        )}
       </header>
 
       {event?.status === 'error' && <p className="rounded-lg bg-red-100 p-3 text-red-800">Upload failed: {event.lastError}</p>}
@@ -131,7 +139,9 @@ export default function OutingPage({ id }: { id: string }) {
       )}
       {waiting && (
         <p className="rounded-lg bg-amber-100 p-4 text-amber-900">
-          {outing.status === 'joining'
+          {outing.status === 'starting'
+            ? 'Started on this phone. Start collecting: your specimens are shared with the team when you have signal.'
+            : outing.status === 'joining'
             ? 'You join as soon as your phone and the owner\'s have both been online. Start collecting: your specimens are added to the team then.'
             : 'The owner has been asked to let you in. Start collecting: your specimens are shared with the team once they say yes. To join at once, scan the QR code on a teammate\'s phone.'}
         </p>
@@ -277,7 +287,9 @@ export default function OutingPage({ id }: { id: string }) {
             <Field event={event} k="habitat" label="habitat" hint="Habitat" />
             <Field event={event} k="samplingProtocol" label="samplingProtocol" hint="Method" />
             <Field event={event} k="eventRemarks" label="eventRemarks" hint="Remarks" multiline />
-            {event.decimalLatitude != null && event.decimalLongitude != null && (
+            {event.footprint ? (
+              <ShapeMap footprint={event.footprint} className="h-56 overflow-hidden rounded-lg" />
+            ) : event.decimalLatitude != null && event.decimalLongitude != null && (
               <LocationPicker
                 value={{ lat: event.decimalLatitude, lng: event.decimalLongitude }}
                 accuracyM={event.coordinateUncertaintyInMeters}

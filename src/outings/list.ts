@@ -1,5 +1,6 @@
 /** The start page's list of events, and an outing's team list. Pure functions. */
-import type { LocalEvent, LocalOuting, LocalOutingPerson, LocalRecord } from '../db/schema'
+import type { LocalEvent, LocalOuting, LocalOutingPerson, LocalPlan, LocalRecord } from '../db/schema'
+import type { Footprint } from '../plans/geo'
 import type { SpecimenView } from '../specimens/view'
 
 export interface EventEntry {
@@ -7,6 +8,7 @@ export interface EventEntry {
   date: string
   title: string
   position: { lat: number; lng: number } | null
+  footprint?: Footprint
   participants: string[]
   specimens: number
   shared: boolean
@@ -25,6 +27,7 @@ export function eventEntries(
   people: LocalOutingPerson[],
   records: LocalRecord[],
   userId: string | undefined,
+  plans: LocalPlan[] = [],
 ): EventEntry[] {
   const outingIds = new Set([...events.filter((e) => e.isOuting).map((e) => e.id), ...outings.filter((o) => o.status !== 'failed').map((o) => o.id)])
   const children = new Map<string, LocalEvent[]>()
@@ -46,14 +49,16 @@ export function eventEntries(
     return {
       id,
       date: e?.eventDate ?? o!.at,
-      title: e?.locality || e?.waterBody || o?.title || kids.find((k) => k.locality)?.locality || e?.fieldNumber || (shared ? 'Team event' : 'No place name yet'),
+      title: e?.title || e?.locality || e?.waterBody || o?.title || kids.find((k) => k.locality)?.locality || e?.fieldNumber || (shared ? 'Team event' : 'No place name yet'),
       position: placed ? { lat: placed.decimalLatitude!, lng: placed.decimalLongitude! } : caps[0] ? { lat: caps[0].lat, lng: caps[0].lng } : null,
+      // Until a visit started here has been uploaded, its plan has its shape.
+      footprint: e?.footprint ?? (o?.planId && !e ? plans.find((p) => p.id === o.planId)?.footprint : undefined),
       participants: names.length ? names.sort((a, b) => Number(b === 'You') - Number(a === 'You') || a.localeCompare(b)) : !shared && solo.length ? solo : ['You'],
       specimens: new Set(caps.map((c) => c.tagId)).size,
       shared,
       mine: e ? e.createdBy === userId : false,
       ended: !!e?.eventEnd,
-      note: o?.status === 'joining' ? 'Joining when you have signal' : o?.status === 'asking' ? 'Waiting for the owner to add you' : null,
+      note: o?.status === 'joining' ? 'Joining when you have signal' : o?.status === 'starting' ? 'Shared when you have signal' : o?.status === 'asking' ? 'Waiting for the owner to add you' : null,
       requests: team.filter((p) => p.status === 'requested').length,
       status: e?.status ?? 'queued',
     }

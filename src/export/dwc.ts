@@ -12,6 +12,7 @@
  * in otherCatalogNumbers). fieldNumber is the collector's number for the
  * event; catalogNumber is left for the museum.
  */
+import { toWkt } from '../plans/geo'
 import type { LocalEvent, LocalScan, LocalSubsample } from '../db/schema'
 import type { ExportPrefs, PhotoLicense } from '../lib/prefs'
 import { formatTagId } from '../lib/tagid'
@@ -138,6 +139,42 @@ export const SUBSAMPLE_COLUMNS = [
 ] as const
 
 /** Links between tagged items (dwc:ResourceRelationship): subject, then object. */
+export const EVENT_COLUMNS = [
+  'eventID', 'parentEventID', 'fieldNumber', 'recordedBy', 'eventDate', 'samplingProtocol', 'samplingEffort', 'habitat',
+  'countryCode', 'stateProvince', 'county', 'waterBody', 'locality', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum',
+  'coordinateUncertaintyInMeters', 'footprintWKT', 'footprintSRS', 'eventRemarks', 'dynamicProperties',
+] as const
+
+/** One row per event, shared (parent) events included; their surveyed shape is here. */
+export function eventExportRow(e: LocalEvent, tz: (iso: string) => number = offsetAt): Row<typeof EVENT_COLUMNS> {
+  const start = localIso(e.eventDate, tz(e.eventDate)).iso
+  const placed = e.decimalLatitude != null && e.decimalLongitude != null
+  const extra = { ...(e.title ? { eventTitle: e.title } : {}), ...(e.surveyWidthM ? { surveyWidthInMeters: e.surveyWidthM } : {}) }
+  return {
+    eventID: eventId(e.id),
+    parentEventID: e.parentEventId ? eventId(e.parentEventId) : '',
+    fieldNumber: e.fieldNumber,
+    recordedBy: e.recordedBy,
+    eventDate: e.eventEnd ? `${start}/${localIso(e.eventEnd, tz(e.eventEnd)).iso}` : start,
+    samplingProtocol: e.samplingProtocol,
+    samplingEffort: e.samplingEffort,
+    habitat: e.habitat,
+    countryCode: e.countryCode,
+    stateProvince: e.stateProvince,
+    county: e.county,
+    waterBody: e.waterBody,
+    locality: e.locality,
+    decimalLatitude: placed ? e.decimalLatitude!.toFixed(6) : '',
+    decimalLongitude: placed ? e.decimalLongitude!.toFixed(6) : '',
+    geodeticDatum: placed ? 'EPSG:4326' : '',
+    coordinateUncertaintyInMeters: placed && e.coordinateUncertaintyInMeters != null ? String(Math.max(1, Math.round(e.coordinateUncertaintyInMeters))) : '',
+    footprintWKT: e.footprint ? toWkt(e.footprint) : '',
+    footprintSRS: e.footprint ? 'EPSG:4326' : '',
+    eventRemarks: e.eventRemarks,
+    dynamicProperties: Object.keys(extra).length ? JSON.stringify(extra) : '',
+  }
+}
+
 export const RELATIONSHIP_COLUMNS = ['resourceID', 'relationshipOfResource', 'relatedResourceID'] as const
 
 /** One row per location check (a rescan after collection). */

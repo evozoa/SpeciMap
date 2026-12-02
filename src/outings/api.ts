@@ -12,6 +12,8 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 export const outingTransport: OutingTransport = {
   join: async (id, code) => check(await supabase.rpc('join_outing', { p_event: id, p_code: code })),
   ask: async (id) => check(await supabase.rpc('request_outing', { p_event: id })),
+  startVisit: async (o) =>
+    check(await supabase.rpc('start_visit', { p_plan: o.planId, p_visit: o.visit, p_started: o.at, p_until: o.until })),
   people: async () => (check(await supabase.rpc('my_outing_people')) ?? []) as RemotePerson[],
   settings: async () =>
     (check(await supabase.from('outing_settings').select('event_id, code, nearby, radius_m, join_until')) ?? []) as RemoteSettings[],

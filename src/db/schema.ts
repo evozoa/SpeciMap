@@ -4,6 +4,7 @@
  * Supabase. Rows stay after syncing (status: 'synced') so the app works
  * fully offline.
  */
+import type { Footprint } from '../plans/geo'
 import Dexie, { type EntityTable } from 'dexie'
 
 export type SyncStatus = 'draft' | 'queued' | 'syncing' | 'synced' | 'error'
@@ -180,6 +181,11 @@ export interface LocalEvent {
   parentEventId: string | null
   /** A shared outing: the parent of each participant's own event. */
   isOuting?: boolean
+  /** For a visit to a planned event: the plan, and what it copied from it. */
+  planId?: string
+  title?: string
+  footprint?: Footprint
+  surveyWidthM?: number
   createdBy: string
   fieldNumber: string
   recordedBy: string
@@ -206,12 +212,43 @@ export interface LocalEvent {
   lastError: string | null
 }
 
+/** An event planned in advance. Made and changed online; kept here to prompt offline. */
+export interface LocalPlan {
+  id: string
+  createdBy: string
+  title: string
+  /** Local dates, YYYY-MM-DD, inclusive. */
+  startsOn: string
+  endsOn: string
+  /** A new event each day, or one for all the dates. */
+  perDay: boolean
+  footprint: Footprint
+  decimalLatitude: number
+  decimalLongitude: number
+  coordinateUncertaintyInMeters: number | null
+  surveyWidthM: number | null
+  promptM: number
+  nearby: boolean
+  code: string
+  locality: string
+  waterBody: string
+  county: string
+  stateProvince: string
+  countryCode: string
+  habitat: string
+  samplingProtocol: string
+  eventRemarks: string
+}
+
 /** This user's place on a shared outing, and its joining settings. */
 export interface LocalOuting {
   /** The outing's event id. */
   id: string
-  /** 'joining'/'asking': not yet confirmed by the server. */
-  status: 'owner' | 'member' | 'joining' | 'asking' | 'failed'
+  /** 'joining'/'asking'/'starting' (a planned visit): not yet confirmed by the server. */
+  status: 'owner' | 'member' | 'joining' | 'asking' | 'starting' | 'failed'
+  /** For a planned visit: its plan and day (YYYY-MM-DD). */
+  planId?: string
+  visit?: string
   /** The secret in its QR code ('' until known). */
   code: string
   /** Whether people within `radiusM`, until `joinUntil`, are prompted to join. */
@@ -358,6 +395,7 @@ export class SpeciMapDB extends Dexie {
   placements!: EntityTable<LocalPlacement, 'itemTagId'>
   outings!: EntityTable<LocalOuting, 'id'>
   outingPeople!: EntityTable<LocalOutingPerson, 'id'>
+  plans!: EntityTable<LocalPlan, 'id'>
 
   constructor(name = 'specimap') {
     super(name)
@@ -399,6 +437,8 @@ export class SpeciMapDB extends Dexie {
       outings: 'id, status',
       outingPeople: 'id, eventId',
     })
+    // v9: events planned in advance.
+    this.version(9).stores({ plans: 'id' })
   }
 }
 

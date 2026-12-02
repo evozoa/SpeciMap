@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import CapturePage from '../capture/CapturePage'
 import { db, type SpecimenKind } from '../db/schema'
 import { getActiveEvent } from '../events/store'
+import PlanPrompt from '../plans/PlanPrompt'
 import { LocationCheck } from '../scans/ScanViews'
 import { KIND_NAMES, REUSE_HOURS, specimenKind } from '../specimens/view'
 import { setKind } from '../specimens/store'
@@ -101,20 +102,23 @@ function TagScanFor() {
     if (fieldSession || params.get('photos')) return <CapturePage />
     return mayLog ? <LocationCheck tagId={tagId} to={`/specimen/${tagId}`} /> : <Navigate to={`/specimen/${tagId}`} replace />
   }
-  if (chosen && chosen.rank in KIND_NAMES) return <CapturePage />
+  if (chosen && chosen.rank in KIND_NAMES) return <><PlanPrompt /><CapturePage /></>
   if (chosen?.rank === 'event') return <Navigate to={`/e/${tagId}`} replace />
   if (chosen?.rank === 'box') return <NewBox tagId={tagId} userId={session.user.id} onBack={() => setChosen(null)} />
   if (chosen?.rank === 'subsample') {
     return <NewSubsample tagId={tagId} userId={session.user.id} parentTagId={chosen.parentTagId} onBack={() => setChosen(null)} />
   }
   return (
-    <RankChooser
-      tagId={tagId}
-      onChoose={(rank, parentTagId) => {
-        if (rank in KIND_NAMES) void chooseKind(tagId, rank as SpecimenKind).then(() => setChosen({ rank, parentTagId }))
-        else setChosen({ rank, parentTagId })
-      }}
-    />
+    <>
+      <PlanPrompt />
+      <RankChooser
+        tagId={tagId}
+        onChoose={(rank, parentTagId) => {
+          if (rank in KIND_NAMES) void chooseKind(tagId, rank as SpecimenKind).then(() => setChosen({ rank, parentTagId }))
+          else setChosen({ rank, parentTagId })
+        }}
+      />
+    </>
   )
 }
 

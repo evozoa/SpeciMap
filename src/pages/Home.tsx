@@ -5,10 +5,11 @@ import { useAuth } from '../auth/AuthProvider'
 import { db } from '../db/schema'
 import { getActiveEvent } from '../events/store'
 import { byDay, eventEntries, type EventEntry } from '../outings/list'
-import { clearActiveOuting, getActiveOuting } from '../outings/store'
+import { clearActiveOuting, getActiveOuting, outingTitle } from '../outings/store'
 import { formatTagId } from '../lib/tagid'
 import { syncAll } from '../sync/triggers'
 import Logo from '../components/Logo'
+import { currentPlans, describeDates } from '../plans/store'
 import MiniMap from '../map/MiniMap'
 
 /** The start page: the user's events and those they take part in, by date. */
@@ -23,12 +24,14 @@ export default function Home() {
         await db.outingPeople.toArray(),
         await db.records.toArray(),
         userId,
+        await db.plans.toArray(),
       ),
     [userId],
   )
+  const plans = useLiveQuery(async () => currentPlans(await db.plans.toArray()), [], [])
   const outing = useLiveQuery(async () => {
     const o = await getActiveOuting()
-    return o ? { id: o.id, title: (await db.events.get(o.id))?.locality || o.title } : null
+    return o ? { id: o.id, title: outingTitle(await db.events.get(o.id), o) } : null
   }, [], null)
   const pending = useLiveQuery(
     () => db.records.where('status').anyOf('queued', 'error').count(),
@@ -90,11 +93,16 @@ export default function Home() {
           Start or join a shared event
         </Link>
       )}
+      {session && (
+        <Link to="/plan/new" className="rounded-lg bg-white ring-1 ring-inset ring-slate-300 px-4 py-3 text-center font-semibold">
+          Plan an event in advance
+        </Link>
+      )}
 
       {outing ? (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-teal-100 p-4 text-sm text-teal-900">
           <Link to={`/event/${outing.id}`}>
-            <span className="font-semibold">You are on {outing.title || 'a shared event'}.</span> Specimens you scan now are
+            <span className="font-semibold">You are on {outing.title}.</span> Specimens you scan now are
             shared with the team.
           </Link>
           <button onClick={() => void clearActiveOuting()} className="shrink-0 rounded bg-white ring-1 ring-inset ring-teal-300 px-3 py-1.5 font-semibold">
@@ -133,6 +141,22 @@ export default function Home() {
         </div>
       )}
 
+      {plans.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-slate-600">Planned</h2>
+          {plans.map((p) => (
+            <Link key={p.id} to={`/plan/${p.id}`} className="flex gap-3 rounded-lg bg-sky-50 p-3">
+              <MiniMap position={{ lat: p.decimalLatitude, lng: p.decimalLongitude }} footprint={p.footprint} />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="font-semibold">{p.title}</div>
+                <div className="text-sm text-slate-700">{describeDates(p)}</div>
+                <div className="text-xs text-slate-600">Scan a tag there to start.</div>
+              </div>
+            </Link>
+          ))}
+        </section>
+      )}
+
       {entries?.length === 0 && <p className="text-sm text-slate-600">No events yet.</p>}
       {byDay(entries ?? []).map(({ day, entries: list }) => (
         <section key={day} className="flex flex-col gap-2">
@@ -142,7 +166,7 @@ export default function Home() {
           ))}
         </section>
       ))}
-      {entries?.some((e) => e.position) && (
+      {(plans.length > 0 || entries?.some((e) => e.position)) && (
         <p className="text-center text-xs text-slate-500">
           Maps ©{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
@@ -161,7 +185,7 @@ function EventCard({ e, active }: { e: EventEntry; active: boolean }) {
   const names = e.participants.length > 4 ? [...e.participants.slice(0, 3), `${e.participants.length - 3} more`] : e.participants
   return (
     <Link to={`/event/${e.id}`} className={`flex gap-3 rounded-lg p-3 ${active ? 'bg-teal-50 ring-2 ring-inset ring-teal-600' : 'bg-sky-50'}`}>
-      <MiniMap position={e.position} />
+      <MiniMap position={e.position} footprint={e.footprint} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="font-semibold">{e.title}</div>
         <div className="text-sm text-slate-700">{names.join(', ')}</div>

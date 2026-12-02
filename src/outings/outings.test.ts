@@ -18,7 +18,7 @@ const start = (db: SpeciMapDB) =>
   createOuting({ userId: 'me', title: 'Tibbee Creek', fix, nearby: true, radiusM: 1000, joinUntil: later(12).toISOString() }, db, now)
 
 function server(o: Partial<OutingTransport> = {}, people: RemotePerson[] = []): OutingTransport {
-  return { join: async () => 'member', ask: async () => 'requested', people: async () => people, settings: async () => [], ...o }
+  return { join: async () => 'member', ask: async () => 'requested', startVisit: async () => 'member', people: async () => people, settings: async () => [], ...o }
 }
 const capture = (tagId: string, o: Partial<LocalRecord> = {}): LocalRecord => ({
   id: crypto.randomUUID(), tagId, collectorId: 'me', lat: 33.45, lng: -88.8, gpsAccuracyM: 5, locationAdjusted: false,

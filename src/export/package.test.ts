@@ -80,6 +80,7 @@ describe('buildPackage', () => {
 
     expect(Object.keys(files).sort()).toEqual([
       'README.txt',
+      'events.csv',
       'fieldnotes/FS000001X_1.jpg',
       'location_checks.csv',
       'multimedia.csv',

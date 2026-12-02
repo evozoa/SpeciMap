@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import AuthCallback from './auth/AuthCallback'
@@ -16,9 +17,19 @@ import ExportPage from './pages/ExportPage'
 import SpecimensPage from './pages/SpecimensPage'
 import NewOutingPage from './pages/NewOutingPage'
 import JoinPage from './pages/JoinPage'
+import JoinPlanPage from './pages/JoinPlanPage'
+import PlanPage from './pages/PlanPage'
 import EventPage, { FieldSheetScan } from './pages/EventPage'
 import TagsPage from './pages/TagsPage'
 import InatCallback from './inat/InatCallback'
+
+// Map drawing is for planning at a computer: not loaded in the field.
+const PlanEditPage = lazy(() => import('./pages/PlanEditPage'))
+const planEdit = (
+  <Suspense fallback={null}>
+    <PlanEditPage />
+  </Suspense>
+)
 
 export default function App() {
   return (
@@ -44,6 +55,10 @@ export default function App() {
           <Route path="/event/:id" element={<EventPage />} />
           <Route path="/events" element={<Navigate to="/" replace />} />
           <Route path="/outing/new" element={<NewOutingPage />} />
+          <Route path="/plan/new" element={planEdit} />
+          <Route path="/plan/:id" element={<PlanPage />} />
+          <Route path="/plan/:id/edit" element={planEdit} />
+          <Route path="/plan/:id/join" element={<JoinPlanPage />} />
           <Route path="/join/:id" element={<JoinPage />} />
           <Route path="/specimens" element={<SpecimensPage />} />
           <Route path="/inat/callback" element={<InatCallback />} />

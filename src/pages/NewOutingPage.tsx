@@ -6,6 +6,7 @@ import { useGeoWatch } from '../capture/useGeoWatch'
 import JoinPrompts, { inHours, type Prompting } from '../outings/JoinPrompts'
 import { nearbyOutings, type NearbyOuting } from '../outings/api'
 import { createOuting, DEFAULT_RADIUS_M, startJoining } from '../outings/store'
+import PlanPrompt from '../plans/PlanPrompt'
 import { syncAll } from '../sync/triggers'
 
 const within = (m: number) => (m < 1000 ? `within ${m} m` : `within ${m / 1000} km`)
@@ -114,6 +115,8 @@ export default function NewOutingPage() {
         </Link>
         <h1 className="text-xl font-bold">Shared event</h1>
       </header>
+
+      <PlanPrompt onJoined={(id) => navigate(`/event/${id}`, { replace: true })} plansOnly />
 
       {step === 'nearby' && (
         <>
