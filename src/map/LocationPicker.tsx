@@ -13,7 +13,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 })
 
-const TILE_URL =
+export const TILE_URL =
   (import.meta.env.VITE_TILE_URL as string | undefined) ??
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 

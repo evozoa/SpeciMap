@@ -68,6 +68,8 @@ export interface OpenSheetInput {
   userId: string
   recordedBy: string
   fieldNumberPrefix: string
+  /** The active outing, which a new event becomes part of. */
+  outingId?: string | null
 }
 
 /**
@@ -87,11 +89,13 @@ export async function openFieldSheet(
       ...blankEvent(input.tagId, input.userId, now),
       recordedBy: input.recordedBy.trim(),
       fieldNumber: nextFieldNumber(input.fieldNumberPrefix, mine.map((m) => m.fieldNumber), now),
+      parentEventId: input.outingId ?? null,
     }
     await db.events.add(e)
     return e
   })
-  if (!event.eventEnd) await setActiveEvent(event.id, db, now)
+  // A teammate's sheet opens for reading; our captures stay in our own notes.
+  if (!event.eventEnd && event.createdBy === input.userId) await setActiveEvent(event.id, db, now)
   return event
 }
 
@@ -150,7 +154,11 @@ export async function addEventPhoto(
 
 // ---- Active event ----------------------------------------------------------
 
+/** Choosing notes also chooses their outing (or none), so the two always agree. */
 export async function setActiveEvent(id: string, db: SpeciMapDB = defaultDb, now = new Date()) {
+  const outing = (await db.events.get(id))?.parentEventId
+  if (outing) await db.meta.put({ key: 'activeOuting', value: outing })
+  else await db.meta.delete('activeOuting')
   await db.meta.put({ key: 'activeEvent', value: { id, since: now.toISOString() } satisfies ActiveEvent })
 }
 

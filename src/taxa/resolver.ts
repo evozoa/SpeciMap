@@ -35,15 +35,18 @@ export class TaxonResolver {
   ) {}
 
   /** Single-flight: a call while a pass runs waits for that pass. */
-  kick(): Promise<void> {
-    this.running ??= this.pass().finally(() => {
+  kick(collectorId?: string): Promise<void> {
+    this.running ??= this.pass(collectorId).finally(() => {
       this.running = null
     })
     return this.running
   }
 
-  private async pass(): Promise<void> {
-    const todo = await this.db.records.filter(unchecked).toArray()
+  /** Only the user's own records: others' (a teammate's) aren't theirs to edit. */
+  private async pass(collectorId?: string): Promise<void> {
+    const todo = await this.db.records
+      .filter((r) => unchecked(r) && (!collectorId || r.collectorId === collectorId))
+      .toArray()
     // One lookup per distinct name, however many records share it.
     const byName = new Map<string, string[]>()
     for (const r of todo) {

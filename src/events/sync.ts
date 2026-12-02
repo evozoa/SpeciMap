@@ -11,6 +11,7 @@ export interface RemoteEvent {
   id: string
   tag_id: string | null
   parent_event_id: string | null
+  is_outing?: boolean
   created_by: string
   field_number: string | null
   recorded_by: string | null
@@ -47,6 +48,7 @@ export function eventRow(e: LocalEvent) {
     id: e.id,
     tag_id: e.tagId,
     parent_event_id: e.parentEventId,
+    is_outing: !!e.isOuting,
     created_by: e.createdBy,
     field_number: t(e.fieldNumber),
     recorded_by: t(e.recordedBy),
@@ -73,6 +75,7 @@ export function fromRemote(r: RemoteEvent): LocalEvent {
     id: r.id,
     tagId: r.tag_id,
     parentEventId: r.parent_event_id,
+    ...(r.is_outing ? { isOuting: true } : {}),
     createdBy: r.created_by,
     fieldNumber: text(r.field_number),
     recordedBy: text(r.recorded_by),
@@ -178,13 +181,33 @@ export class EventSyncRunner {
   }
 
   /** Adds events from other devices; refreshes ones with nothing to upload. */
-  async pull(): Promise<void> {
+  async pull(userId?: string): Promise<void> {
+    const syncedBefore = userId ? new Set(await this.db.events.where('status').equals('synced').primaryKeys()) : null
     const remote = await this.transport.fetchAll()
-    await this.db.transaction('rw', this.db.events, this.db.eventPhotos, async () => {
+    await this.db.transaction('rw', this.db.events, this.db.eventPhotos, this.db.outings, async () => {
       const local = await this.db.events.bulkGet(remote.map((r) => r.id))
+      // Notes taken while waiting to join an outing: the server doesn't have
+      // that link yet, so keep ours.
+      const waiting = new Set(await this.db.outings.where('status').anyOf('joining', 'asking').primaryKeys())
       await this.db.events.bulkPut(
-        remote.filter((_, i) => !local[i] || local[i]!.status === 'synced').map(fromRemote),
+        remote.flatMap((r, i) => {
+          const mine = local[i]
+          if (mine && mine.status !== 'synced') return []
+          const e = fromRemote(r)
+          return [mine?.parentEventId && waiting.has(mine.parentEventId) ? { ...e, parentEventId: mine.parentEventId } : e]
+        }),
       )
+      // A teammate's notes no longer shared with us go; our own never do.
+      if (userId && syncedBefore) {
+        const ids = new Set(remote.map((r) => r.id))
+        const gone = await this.db.events
+          .filter((e) => e.createdBy !== userId && e.status === 'synced' && syncedBefore.has(e.id) && !ids.has(e.id))
+          .primaryKeys()
+        if (gone.length) {
+          await this.db.eventPhotos.where('eventId').anyOf(gone).delete()
+          await this.db.events.bulkDelete(gone)
+        }
+      }
       const photos = remote.flatMap((r) => r.event_photos.map((p) => ({ eventId: r.id, p })))
       const have = await this.db.eventPhotos.bulkGet(photos.map(({ p }) => p.id))
       await this.db.eventPhotos.bulkAdd(

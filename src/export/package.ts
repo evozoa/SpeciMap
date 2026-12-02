@@ -6,6 +6,7 @@ import { zip, strToU8, type AsyncZippable } from 'fflate'
 import { db, type LocalEventPhoto, type LocalPhoto } from '../db/schema'
 import { lotBalance, sortedFrom } from '../specimens/lots'
 import { collectingOrigin } from '../specimens/origin'
+import { withOuting } from '../outings/store'
 import { subsampleSource, subsamplesOf } from '../subsamples/store'
 import type { SpecimenView } from '../specimens/view'
 import { formatTagId } from '../lib/tagid'
@@ -65,10 +66,17 @@ async function specimenPhotos(v: SpecimenView): Promise<LocalPhoto[]> {
   return photos.sort((a, b) => order.get(a.recordId)! - order.get(b.recordId)! || a.id.localeCompare(b.id))
 }
 
+/** Names of the people met on shared events, to credit them (not oneself). */
+async function teammateNames(userId: string | undefined): Promise<Map<string, string>> {
+  const people = await db.outingPeople.toArray()
+  return new Map(people.filter((p) => p.userId !== userId && p.name).map((p) => [p.userId, p.name]))
+}
+
 async function itemsFor(
   specimens: SpecimenView[],
   withPhotos: boolean,
   warnings: string[],
+  names: Map<string, string>,
 ): Promise<{ items: ExportItem[]; fieldNotes: Map<string, LocalEventPhoto[]> }> {
   let classes = new Map<number, Classification>()
   const taxonIds = specimens.flatMap((v) => [
@@ -96,7 +104,12 @@ async function itemsFor(
     return o?.known ? o.eventId : undefined
   }
   const eventIds = [...new Set(specimens.map(eventOf).filter((id): id is string => !!id))]
-  const events = new Map((await db.events.bulkGet(eventIds)).filter((e) => !!e).map((e) => [e!.id, e!]))
+  const found = (await db.events.bulkGet(eventIds)).filter((e) => !!e)
+  const parents = new Map(
+    (await db.events.bulkGet(found.flatMap((e) => e.parentEventId ?? []))).filter((e) => !!e).map((e) => [e.id, e]),
+  )
+  // Place and method left blank in someone's notes come from the shared event.
+  const events = new Map(found.map((e) => [e.id, withOuting(e, parents.get(e.parentEventId ?? ''))]))
   const fieldNotes = new Map<string, LocalEventPhoto[]>()
   if (withPhotos) {
     for (const id of eventIds) {
@@ -111,6 +124,7 @@ async function itemsFor(
           width: p.width,
           height: p.height,
           fullRes: isFullRes(p),
+          creator: names.get(v.captures.find((r) => r.id === p.recordId)?.collectorId ?? ''),
         }))
       : []
     const evId = eventOf(v)
@@ -134,6 +148,8 @@ async function itemsFor(
       classification: v.taxon ? classes.get(v.taxon.id) : undefined,
       partClassifications: v.composition.map((p) => (p.taxon ? classes.get(p.taxon.id) : undefined)),
       event: evId ? events.get(evId) : undefined,
+      collector: names.get((o?.known ? o.first : v.first).collectorId),
+      identifier: names.get(v.identification?.collectorId ?? ''),
       fieldNotes: evId ? (fieldNotes.get(evId) ?? []).map((_, i) => fieldNotesFileName(evId, i)) : [],
     })
   }
@@ -170,8 +186,8 @@ Identifiers
                      otherCatalogNumbers.
   materialSampleID   The QR tag on a subsample's tube, as SpeciMap:<tag>.
   eventID            https://specimap.org/event/<field sheet tag>
-  parentEventID      Set when several collectors' field sheets were linked
-                     into one collecting event.
+  parentEventID      The shared event, when several collectors worked together
+                     and each kept their own field notes (eventID).
   fieldNumber        The collector's field number for the event.
   catalogNumber      The holding collection's number, once it has accepted
                      custody in SpeciMap (blank until then).
@@ -206,10 +222,15 @@ Notes
 export async function buildPackage(
   specimens: SpecimenView[],
   prefs: ExportPrefs,
-  { withPhotos = true, onProgress }: { withPhotos?: boolean; onProgress?: (done: number, total: number) => void } = {},
+  {
+    withPhotos = true,
+    onProgress,
+    userId,
+  }: { withPhotos?: boolean; onProgress?: (done: number, total: number) => void; userId?: string } = {},
 ): Promise<PackageResult> {
   const warnings: string[] = []
-  const { items, fieldNotes } = await itemsFor(specimens, withPhotos, warnings)
+  const names = await teammateNames(userId)
+  const { items, fieldNotes } = await itemsFor(specimens, withPhotos, warnings, names)
   const occurrence = toCsv(OCCURRENCE_COLUMNS, items.flatMap((it) => occurrenceRows(it, prefs)))
   const multimedia = toCsv(MULTIMEDIA_COLUMNS, items.flatMap((it) => multimediaRows(it, prefs)))
   const stamp = new Date().toISOString().slice(0, 10)
@@ -235,7 +256,7 @@ export async function buildPackage(
   const subsampleRows = await Promise.all(
     subsamples.map(async (s) => {
       const tagId = await subsampleSource(s.tagId)
-      return subsampleExportRow(s, prefs, { tagId, occurrenceID: single.get(tagId) ?? '' })
+      return subsampleExportRow(s, prefs, { tagId, occurrenceID: single.get(tagId) ?? '' }, undefined, names.get(s.createdBy))
     }),
   )
   const link = (from: string, how: string, to: string) => ({

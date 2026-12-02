@@ -12,6 +12,7 @@ import { compositionRow, type RemoteMaterialEntity, type SpecimenTransport } fro
 import { specimenKind } from '../specimens/view'
 import { db } from '../db/schema'
 import { eventRow, type EventTransport, type RemoteEvent } from '../events/sync'
+import { isConfirmed } from '../outings/sync'
 import { boxRow, placementRow, type BoxTransport, type RemoteBox, type RemotePlacement } from '../boxes/sync'
 import { scanRow, type RemoteScan, type ScanTransport } from '../scans/sync'
 import { subsampleRow, type RemoteSubsample, type SubsampleTransport } from '../subsamples/sync'
@@ -45,6 +46,7 @@ export const supabaseTransport: SyncTransport = {
   async ensureEvent(eventId) {
     const e = await db.events.get(eventId)
     if (!e) return // pulled capture of an event this device doesn't have
+    if (e.status === 'synced') return // also: a teammate's notes aren't ours to send
     await eventTransport.upsertEvent(e)
   },
 
@@ -106,8 +108,26 @@ const PAGE_SIZE = 1000
 
 export const eventTransport: EventTransport = {
   async upsertEvent(e) {
-    const { error } = await supabase.from('events').upsert(eventRow(e), { onConflict: 'id' })
+    const row = eventRow(e)
+    if (e.parentEventId) {
+      const outing = await db.outings.get(e.parentEventId)
+      // Not on the team yet: upload the notes now, link them once we are.
+      if (!isConfirmed(outing)) row.parent_event_id = null
+      // Our own new outing has to be there first.
+      const parent = outing?.status === 'owner' ? await db.events.get(outing.id) : undefined
+      if (parent && parent.status !== 'synced') await eventTransport.upsertEvent(parent)
+    }
+    const { error } = await supabase.from('events').upsert(row, { onConflict: 'id' })
     if (error) throw classify(error)
+    const own = e.isOuting ? await db.outings.get(e.id) : undefined
+    if (own?.status === 'owner') {
+      // Only the first time: the server changes the code when someone is removed.
+      const { error: err } = await supabase.from('outing_settings').upsert(
+        { event_id: e.id, code: own.code, nearby: own.nearby, radius_m: own.radiusM, join_until: own.joinUntil },
+        { onConflict: 'event_id', ignoreDuplicates: true },
+      )
+      if (err) throw classify(err)
+    }
   },
 
   async uploadPhoto(e, p) {

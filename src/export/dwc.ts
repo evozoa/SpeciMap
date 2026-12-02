@@ -35,6 +35,8 @@ export interface ExportPhoto {
   width: number
   height: number
   fullRes: boolean
+  /** A teammate who took it (blank: the exporter). */
+  creator?: string
 }
 
 export interface ExportItem {
@@ -46,6 +48,9 @@ export interface ExportItem {
   photos: ExportPhoto[]
   classification?: Classification
   event?: LocalEvent
+  /** Names of a teammate who collected or identified it (blank: the exporter). */
+  collector?: string
+  identifier?: string
   /** File names of the event's field-sheet photos in the package. */
   fieldNotes?: string[]
   /** For a mixed lot: the higher classification of each species in it. */
@@ -246,7 +251,7 @@ export function occurrenceRow(
     eventID: e ? eventId(e.id) : '',
     parentEventID: e?.parentEventId ? eventId(e.parentEventId) : '',
     fieldNumber: e?.fieldNumber ?? '',
-    recordedBy: e?.recordedBy || prefs.recordedBy.trim(),
+    recordedBy: e?.recordedBy || item.collector || prefs.recordedBy.trim(),
     eventDate: when?.iso ?? '',
     year: when ? String(when.y) : '',
     month: when ? String(when.m) : '',
@@ -279,7 +284,7 @@ export function occurrenceRow(
     order: c.order ?? '',
     family: c.family ?? '',
     genus: c.genus ?? '',
-    identifiedBy: species ? prefs.recordedBy.trim() : '',
+    identifiedBy: species ? item.identifier || prefs.recordedBy.trim() : '',
     dateIdentified: species && identifiedAt ? localIso(identifiedAt, tz(identifiedAt)).iso : '',
     preparations: prefs.basisOfRecord === 'HumanObservation' ? 'photograph' : '',
     associatedMedia: photos.map((p) => p.fileName).join(' | '),
@@ -342,7 +347,7 @@ export function multimediaRows(
 ): Row<typeof MULTIMEDIA_COLUMNS>[] {
   const { specimen: v, photos } = item
   const created = localIso(v.first.capturedAt, tz(v.first.capturedAt)).iso
-  const who = prefs.recordedBy.trim()
+  const me = prefs.recordedBy.trim()
   // A mixed lot's photos show the whole jar: linked to its first row. A lot
   // that was sorted out completely has no row of its own to link to.
   const linked = occurrenceRows(item, prefs, tz)[0]?.occurrenceID ?? ''
@@ -356,9 +361,9 @@ export function multimediaRows(
       p.fullRes ? 'camera original' : 'reduced to 2048 px long edge'
     }`,
     created,
-    creator: who,
+    creator: p.creator || me,
     license: LICENSE_URL[prefs.license],
-    rightsHolder: prefs.license === 'CC0-1.0' ? '' : who,
+    rightsHolder: prefs.license === 'CC0-1.0' ? '' : p.creator || me,
   }))
 }
 
@@ -368,6 +373,8 @@ export function subsampleExportRow(
   /** The specimen or lot it ultimately came from, and that one's occurrence. */
   source: { tagId: string; occurrenceID: string },
   tz: (iso: string) => number = offsetAt,
+  /** Who took it, if a teammate did. */
+  collector = '',
 ): Row<typeof SUBSAMPLE_COLUMNS> {
   return {
     materialSampleID: `SpeciMap:${s.tagId}`,
@@ -378,7 +385,7 @@ export function subsampleExportRow(
     preparations: s.preservation,
     eventID: s.eventId ? eventId(s.eventId) : '',
     eventDate: localIso(s.collectedAt, tz(s.collectedAt)).iso,
-    recordedBy: prefs.recordedBy.trim(),
+    recordedBy: collector || prefs.recordedBy.trim(),
     materialSampleRemarks: s.remarks,
   }
 }

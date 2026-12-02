@@ -25,6 +25,9 @@ import { inatShareRunner } from '../inat/share'
 import { taxonResolver } from '../taxa/resolver'
 import { incomingTransfers, refreshMemberships } from '../custody/api'
 import { getPrefs } from '../lib/prefs'
+import { outingTransport } from '../outings/api'
+import { getActiveOuting } from '../outings/store'
+import { pushJoins, refreshOutings } from '../outings/sync'
 
 export const syncEngine = new SyncEngine(db, supabaseTransport)
 export const eventSync = new EventSyncRunner(db, eventTransport)
@@ -33,8 +36,39 @@ export const scanSync = new ScanSyncRunner(db, scanTransport)
 export const boxSync = new BoxSyncRunner(db, boxTransport)
 export const placementSync = new PlacementSyncRunner(db, boxTransport)
 
-/** Push queued records, then pull records captured on other devices. */
-export async function syncAll(): Promise<void> {
+let running: Promise<void> | null = null
+let queued: Promise<void> | null = null
+
+/**
+ * Push queued records, then pull records captured on other devices. One at a
+ * time: a call during a sync gets a fresh one right after it.
+ */
+export function syncAll(): Promise<void> {
+  if (!running) {
+    running = syncOnce().finally(() => {
+      running = null
+    })
+    return running
+  }
+  queued ??= running
+    .catch(() => {})
+    .then(() => {
+      queued = null
+      return syncAll()
+    })
+  return queued
+}
+
+async function syncOnce(): Promise<void> {
+  const signedIn = (await supabase.auth.getSession()).data.session
+  // Join teams first, so notes upload with their link to the outing.
+  if (signedIn) {
+    try {
+      await pushJoins(signedIn.user.id, outingTransport, db)
+    } catch (err) {
+      console.warn('Joining events failed', err)
+    }
+  }
   try {
     await eventSync.kick()
   } catch (err) {
@@ -57,6 +91,11 @@ export async function syncAll(): Promise<void> {
     console.warn('Refreshing collections failed', err)
   }
   try {
+    await refreshOutings(data.session.user.id, outingTransport, db)
+  } catch (err) {
+    console.warn('Refreshing teams failed', err)
+  }
+  try {
     const syncedBeforeFetch = new Set(
       await db.records.where('status').equals('synced').primaryKeys(),
     )
@@ -64,11 +103,12 @@ export async function syncAll(): Promise<void> {
       collectorId: data.session.user.id,
       syncedBeforeFetch,
     })
+    await db.meta.put({ key: 'lastTeamPull', value: new Date().toISOString() })
   } catch (err) {
     console.warn('Pulling remote records failed', err)
   }
   try {
-    await eventSync.pull()
+    await eventSync.pull(data.session.user.id)
   } catch (err) {
     console.warn('Pulling events failed', err)
   }
@@ -105,13 +145,15 @@ export async function syncAll(): Promise<void> {
   // Then the iNaturalist extras, after the records themselves are safe:
   // check unverified species names, and send optional shares.
   try {
-    await taxonResolver.kick()
+    await taxonResolver.kick(data.session.user.id)
     await inatShareRunner.kick()
     await syncEngine.kick() // store any new observation ids on the server
   } catch (err) {
     console.warn('iNaturalist sharing failed', err)
   }
 }
+
+const TEAM_REFRESH_MS = 60_000
 
 let wired = false
 
@@ -130,6 +172,13 @@ export function wireSyncTriggers(): void {
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_IN') kick()
   })
+  // On a team event, keep the team's list fresh while the app is open.
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return
+    void getActiveOuting().then((o) => {
+      if (o) kick()
+    })
+  }, TEAM_REFRESH_MS)
   // App start.
   kick()
 }

@@ -2,42 +2,34 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
-import { db, type LocalRecord } from '../db/schema'
-import { needsNameCheck } from '../db/drafts'
-import { buildSpecimens } from '../specimens/view'
+import { db } from '../db/schema'
 import { getActiveEvent } from '../events/store'
-import { usePhotoUrl } from '../lib/photoUrl'
+import { byDay, eventEntries, type EventEntry } from '../outings/list'
+import { clearActiveOuting, getActiveOuting } from '../outings/store'
 import { formatTagId } from '../lib/tagid'
 import { syncAll } from '../sync/triggers'
 import Logo from '../components/Logo'
+import MiniMap from '../map/MiniMap'
 
-const STATUS_CHIP: Record<LocalRecord['status'], { label: string; cls: string }> = {
-  draft: { label: 'Draft', cls: 'bg-slate-500 text-white' },
-  queued: { label: 'Queued', cls: 'bg-amber-700 text-white' },
-  syncing: { label: 'Syncing…', cls: 'bg-sky-700 text-white' },
-  synced: { label: 'Synced', cls: 'bg-teal-700 text-white' },
-  error: { label: 'Needs attention', cls: 'bg-red-700 text-white' },
-}
-
-function Thumb({ recordId }: { recordId: string }) {
-  const photo = useLiveQuery(
-    () => db.photos.where('recordId').equals(recordId).first(),
-    [recordId],
-  )
-  const url = usePhotoUrl(photo)
-  return url ? (
-    <img src={url} className="h-14 w-14 rounded object-cover" />
-  ) : (
-    <div className="h-14 w-14 rounded bg-white ring-1 ring-inset ring-slate-300" />
-  )
-}
-
+/** The start page: the user's events and those they take part in, by date. */
 export default function Home() {
   const { session } = useAuth()
-  const specimens = useLiveQuery(async () => {
-    const records = await db.records.toArray()
-    return buildSpecimens(records, await db.specimens.toArray()).slice(0, 50)
-  }, [])
+  const userId = session?.user.id
+  const entries = useLiveQuery(
+    async () =>
+      eventEntries(
+        await db.events.toArray(),
+        await db.outings.toArray(),
+        await db.outingPeople.toArray(),
+        await db.records.toArray(),
+        userId,
+      ),
+    [userId],
+  )
+  const outing = useLiveQuery(async () => {
+    const o = await getActiveOuting()
+    return o ? { id: o.id, title: (await db.events.get(o.id))?.locality || o.title } : null
+  }, [], null)
   const pending = useLiveQuery(
     () => db.records.where('status').anyOf('queued', 'error').count(),
     [],
@@ -54,8 +46,8 @@ export default function Home() {
           <Logo />
         </h1>
         <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-          <Link to="/events" className="text-teal-700 underline">
-            Events
+          <Link to="/specimens" className="text-teal-700 underline">
+            Specimens
           </Link>
           <Link to="/tags" className="text-teal-700 underline">
             Tag sheets
@@ -93,16 +85,34 @@ export default function Home() {
         </Link>
       )}
 
-      {activeEvent ? (
+      {session && (
+        <Link to="/outing/new" className="rounded-lg bg-teal-700 text-white px-4 py-3 text-center font-semibold">
+          Start or join a shared event
+        </Link>
+      )}
+
+      {outing ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-teal-100 p-4 text-sm text-teal-900">
+          <Link to={`/event/${outing.id}`}>
+            <span className="font-semibold">You are on {outing.title || 'a shared event'}.</span> Specimens you scan now are
+            shared with the team.
+          </Link>
+          <button onClick={() => void clearActiveOuting()} className="shrink-0 rounded bg-white ring-1 ring-inset ring-teal-300 px-3 py-1.5 font-semibold">
+            Pause
+          </button>
+        </div>
+      ) : activeEvent ? (
         <Link to={`/event/${activeEvent.id}`} className="rounded-lg bg-teal-100 p-4 text-sm text-teal-900">
-          <span className="font-semibold">Event {activeEvent.fieldNumber || formatTagId(activeEvent.id)} is active.</span>{' '}
+          <span className="font-semibold">
+            Event {activeEvent.fieldNumber || (activeEvent.tagId ? formatTagId(activeEvent.tagId) : '')} is active.
+          </span>{' '}
           Specimens you scan now join it. Open to edit or end it.
         </Link>
       ) : (
-        <div className="rounded-lg bg-sky-50 p-4 text-sm text-slate-700">
-          Scan a field sheet to start an event, then scan vial tags with your phone's camera app to
+        <p className="text-sm text-slate-600">
+          Collecting alone? Scan a field sheet to start an event. Then scan vial tags with your phone's camera app to
           record specimens.
-        </div>
+        </p>
       )}
 
       {pending > 0 && (
@@ -123,79 +133,55 @@ export default function Home() {
         </div>
       )}
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
-          Recent specimens
-        </h2>
-        {specimens?.length === 0 && (
-          <p className="text-sm text-slate-600">Nothing recorded yet.</p>
-        )}
-        {specimens?.map((v) => {
-          const chip = STATUS_CHIP[v.status]
-          const r = v.identification ?? v.first
-          const shared = v.captures.some((c) => c.inat?.status === 'shared')
-          return (
-            <Link
-              key={v.tagId}
-              to={`/specimen/${v.tagId}`}
-              className="flex items-center gap-3 rounded-lg bg-sky-50 p-3"
-            >
-              <Thumb recordId={v.first.id} />
-              <div className="min-w-0 flex-1">
-                <div className="font-mono font-semibold">
-                  {formatTagId(r.tagId)}
-                </div>
-                {v.kind === 'mixed_lot' ? (
-                  <div className="truncate text-sm text-slate-800">
-                    Mixed lot
-                    {v.composition.length > 0 && (
-                      <span className="italic text-slate-600"> · {v.composition.map((p) => p.name).join(', ')}</span>
-                    )}
-                  </div>
-                ) : v.species ? (
-                  <div className="truncate text-sm italic text-slate-800">
-                    {v.species}
-                    {v.individualCount > 1 && (
-                      <span className="not-italic text-slate-600"> × {v.individualCount}</span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-sm text-slate-500">No species yet</div>
-                )}
-                <div className="text-xs text-slate-600">
-                  {new Date(v.first.capturedAt).toLocaleString()}
-                  {v.captures.length > 1 && ` · ${v.captures.length} captures`}
-                </div>
-              </div>
-              {v.reuseSuspects.length > 0 && (
-                <span className="rounded-full bg-red-700 text-white px-2 py-1 text-xs" title="Possible tag reuse">
-                  Check tag
-                </span>
-              )}
-              {v.disagreement && (
-                <span className="rounded-full bg-amber-700 text-white px-2 py-1 text-xs" title="Identifications disagree">
-                  IDs differ
-                </span>
-              )}
-              {needsNameCheck(r) && (
-                <span className="rounded-full bg-amber-700 text-white px-2 py-1 text-xs" title="Confirm the species name">
-                  Check name
-                </span>
-              )}
-              {shared && (
-                <span className="rounded-full bg-slate-200 px-2 py-1 text-xs" title="Shared to iNaturalist">
-                  iNat
-                </span>
-              )}
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.cls}`}
-              >
-                {chip.label}
-              </span>
-            </Link>
-          )
-        })}
-      </section>
+      {entries?.length === 0 && <p className="text-sm text-slate-600">No events yet.</p>}
+      {byDay(entries ?? []).map(({ day, entries: list }) => (
+        <section key={day} className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-slate-600">{day}</h2>
+          {list.map((e) => (
+            <EventCard key={e.id} e={e} active={e.id === (outing?.id ?? activeEvent?.id)} />
+          ))}
+        </section>
+      ))}
+      {entries?.some((e) => e.position) && (
+        <p className="text-center text-xs text-slate-500">
+          Maps ©{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+            OpenStreetMap
+          </a>{' '}
+          contributors
+        </p>
+      )}
     </div>
+  )
+}
+
+const pill = 'rounded-full px-2 py-0.5 text-xs font-semibold'
+
+function EventCard({ e, active }: { e: EventEntry; active: boolean }) {
+  const names = e.participants.length > 4 ? [...e.participants.slice(0, 3), `${e.participants.length - 3} more`] : e.participants
+  return (
+    <Link to={`/event/${e.id}`} className={`flex gap-3 rounded-lg p-3 ${active ? 'bg-teal-50 ring-2 ring-inset ring-teal-600' : 'bg-sky-50'}`}>
+      <MiniMap position={e.position} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="font-semibold">{e.title}</div>
+        <div className="text-sm text-slate-700">{names.join(', ')}</div>
+        <div className="text-xs text-slate-600">
+          {new Date(e.date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · {e.specimens} specimen
+          {e.specimens === 1 ? '' : 's'}
+          {e.note && ` · ${e.note}`}
+        </div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {active && <span className={`${pill} bg-teal-700 text-white`}>Active</span>}
+          {e.shared && <span className={`${pill} bg-slate-200`}>{e.mine ? 'Shared, yours' : 'Shared'}</span>}
+          {e.requests > 0 && (
+            <span className={`${pill} bg-amber-700 text-white`}>
+              {e.requests} asking to join
+            </span>
+          )}
+          {e.status === 'error' && <span className={`${pill} bg-red-700 text-white`}>Needs attention</span>}
+          {e.status !== 'error' && e.status !== 'synced' && <span className={`${pill} bg-amber-700 text-white`}>Not uploaded</span>}
+        </div>
+      </div>
+    </Link>
   )
 }

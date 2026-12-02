@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import AuthCallback from './auth/AuthCallback'
 import AuthPage from './auth/AuthPage'
@@ -13,7 +13,10 @@ import Home from './pages/Home'
 import SpecimenPage, { RecordRedirect } from './pages/SpecimenPage'
 import SettingsPage from './pages/SettingsPage'
 import ExportPage from './pages/ExportPage'
-import EventPage, { EventsPage, FieldSheetScan } from './pages/EventPage'
+import SpecimensPage from './pages/SpecimensPage'
+import NewOutingPage from './pages/NewOutingPage'
+import JoinPage from './pages/JoinPage'
+import EventPage, { FieldSheetScan } from './pages/EventPage'
 import TagsPage from './pages/TagsPage'
 import InatCallback from './inat/InatCallback'
 
@@ -39,7 +42,10 @@ export default function App() {
           <Route path="/export" element={<ExportPage />} />
           <Route path="/e/:tagId" element={<FieldSheetScan />} />
           <Route path="/event/:id" element={<EventPage />} />
-          <Route path="/events" element={<EventsPage />} />
+          <Route path="/events" element={<Navigate to="/" replace />} />
+          <Route path="/outing/new" element={<NewOutingPage />} />
+          <Route path="/join/:id" element={<JoinPage />} />
+          <Route path="/specimens" element={<SpecimensPage />} />
           <Route path="/inat/callback" element={<InatCallback />} />
         </Routes>
       </BrowserRouter>

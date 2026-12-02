@@ -178,6 +178,8 @@ export interface LocalEvent {
   id: string
   tagId: string | null
   parentEventId: string | null
+  /** A shared outing: the parent of each participant's own event. */
+  isOuting?: boolean
   createdBy: string
   fieldNumber: string
   recordedBy: string
@@ -202,6 +204,33 @@ export interface LocalEvent {
   attempts: number
   nextAttemptAt: number
   lastError: string | null
+}
+
+/** This user's place on a shared outing, and its joining settings. */
+export interface LocalOuting {
+  /** The outing's event id. */
+  id: string
+  /** 'joining'/'asking': not yet confirmed by the server. */
+  status: 'owner' | 'member' | 'joining' | 'asking' | 'failed'
+  /** The secret in its QR code ('' until known). */
+  code: string
+  /** Whether people within `radiusM`, until `joinUntil`, are prompted to join. */
+  nearby: boolean
+  radiusM: number
+  joinUntil: string | null
+  /** Shown until the event itself has been pulled. */
+  title: string
+  at: string
+  error: string | null
+}
+
+export interface LocalOutingPerson {
+  /** `<eventId>:<userId>` */
+  id: string
+  eventId: string
+  userId: string
+  name: string
+  status: 'owner' | 'member' | 'requested'
 }
 
 /** A photo of the completed field sheet (dwc:fieldNotes). */
@@ -327,6 +356,8 @@ export class SpeciMapDB extends Dexie {
   scans!: EntityTable<LocalScan, 'id'>
   boxes!: EntityTable<LocalBox, 'tagId'>
   placements!: EntityTable<LocalPlacement, 'itemTagId'>
+  outings!: EntityTable<LocalOuting, 'id'>
+  outingPeople!: EntityTable<LocalOutingPerson, 'id'>
 
   constructor(name = 'specimap') {
     super(name)
@@ -362,6 +393,11 @@ export class SpeciMapDB extends Dexie {
     this.version(7).stores({
       boxes: 'tagId, status',
       placements: 'itemTagId, boxTagId, status',
+    })
+    // v8: shared outings and who is on them.
+    this.version(8).stores({
+      outings: 'id, status',
+      outingPeople: 'id, eventId',
     })
   }
 }

@@ -6,6 +6,8 @@ import { buildPackage } from '../export/package'
 import { collectingOrigin } from '../specimens/origin'
 import { buildSpecimens } from '../specimens/view'
 import { isFullRes } from '../lib/image'
+import { useAuth } from '../auth/AuthProvider'
+import { cachedMemberships, canEdit } from '../custody/api'
 import { setPrefs, usePrefs, type BasisOfRecord, type PhotoLicense } from '../lib/prefs'
 
 const BASIS_LABEL: Record<BasisOfRecord, string> = {
@@ -33,6 +35,8 @@ const field = 'rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2'
 
 export default function ExportPage() {
   const prefs = usePrefs('exportPrefs')
+  const userId = useAuth().session?.user.id
+  const [team, setTeam] = useState(false)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -41,15 +45,20 @@ export default function ExportPage() {
 
   // Specimens, by the local date they were collected (for one sorted out of a
   // lot, the lot's date; its own first capture if the lot isn't on this device).
+  // Teammates' specimens are left out unless asked for, so that two people
+  // don't each submit the same ones.
   const selected = useLiveQuery(async () => {
-    const all = buildSpecimens(await db.records.toArray(), await db.specimens.toArray())
+    const orgs = await cachedMemberships()
+    const all = buildSpecimens(await db.records.toArray(), await db.specimens.toArray()).filter(
+      (v) => team || v.captures.some((r) => r.collectorId === userId) || canEdit(v.custody, userId, orgs),
+    )
     const origins = await Promise.all(all.map((v) => collectingOrigin(v)))
     return all.filter((v, i) => {
       const o = origins[i]
       const day = new Date((o.known ? o.first : v.first).capturedAt).toLocaleDateString('en-CA')
       return (!from || day >= from) && (!to || day <= to)
     })
-  }, [from, to])
+  }, [from, to, team, userId])
   const photoStats = useLiveQuery(async () => {
     if (!selected) return null
     const ids = selected.flatMap((v) => v.captures.map((r) => r.id))
@@ -76,6 +85,7 @@ export default function ExportPage() {
     try {
       const result = await buildPackage(records, prefs, {
         withPhotos,
+        userId,
         onProgress: (done, total) => setBusy(`Adding photos… ${done}/${total}`),
       })
       download(result.blob, result.fileName)
@@ -179,6 +189,13 @@ export default function ExportPage() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={field} />
           </label>
         </div>
+        <label className="flex items-center gap-3">
+          <input type="checkbox" checked={team} onChange={(e) => setTeam(e.target.checked)} className="h-5 w-5 accent-teal-700" />
+          <span>
+            Include teammates' specimens
+            <span className="block text-xs text-slate-600">From shared events, credited to them. Agree first who submits them.</span>
+          </span>
+        </label>
         <p className="text-slate-700">
           {records.length} specimen{records.length === 1 ? '' : 's'}
           {photoStats &&

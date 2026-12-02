@@ -43,6 +43,12 @@ function describeDistance(m: number) {
   return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`
 }
 
+/** "You", a teammate's name if known from a shared event, or neither. */
+function CollectorName({ id, userId }: { id: string; userId: string | undefined }) {
+  const name = useLiveQuery(async () => (await db.outingPeople.filter((p) => p.userId === id).first())?.name, [id])
+  return <>{id === userId ? 'You' : name || 'Another collector'}</>
+}
+
 // ---- Identification ------------------------------------------------------
 
 function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | undefined }) {
@@ -185,7 +191,7 @@ function Disagreement({ view, userId }: { view: SpecimenView; userId: string | u
           <span>
             <i>{r.species}</i>
             <span className="block text-xs text-slate-600">
-              {r.collectorId === userId ? 'You' : 'Another collector'},{' '}
+              <CollectorName id={r.collectorId} userId={userId} />,{' '}
               {new Date(r.identifiedAt ?? r.capturedAt).toLocaleString()}
             </span>
           </span>
@@ -479,7 +485,7 @@ function CaptureRow({ r, userId }: { r: LocalRecord; userId: string | undefined 
       <span>
         {new Date(r.capturedAt).toLocaleString()}{' '}
         <span className="text-xs text-slate-600">
-          · {r.collectorId === userId ? 'you' : 'another collector'} ·{' '}
+          · <CollectorName id={r.collectorId} userId={userId} /> ·{' '}
           <span className="capitalize">{r.status}</span>
         </span>
       </span>

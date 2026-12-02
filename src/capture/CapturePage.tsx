@@ -6,6 +6,10 @@ import { stashResumeTag } from '../auth/resume'
 import { db, type Taxon } from '../db/schema'
 import { REUSE_HOURS, REUSE_METRES, distanceMetres } from '../specimens/view'
 import { getActiveEvent } from '../events/store'
+import { alreadyHave } from '../outings/list'
+import { eventForCapture, getActiveOuting } from '../outings/store'
+import { useTeam } from '../outings/useTeam'
+import { getPrefs } from '../lib/prefs'
 import { rememberLastSpecimen } from '../tags/rank'
 import { addDraftPhoto, appendToRecord, finalizeRecord } from '../db/drafts'
 import SpeciesInput from '../components/SpeciesInput'
@@ -70,6 +74,11 @@ export default function CapturePage() {
   const existingRecord = separate ? undefined : previousCapture
   // New captures join the event started by the last field sheet scanned.
   const activeEvent = useLiveQuery(() => getActiveEvent(), [], null)
+  const outing = useLiveQuery(async () => {
+    const o = await getActiveOuting()
+    return o ? { id: o.id, title: (await db.events.get(o.id))?.locality || o.title || 'Shared event' } : null
+  }, [], null)
+  const team = useTeam(outing?.id, userId)
   const hereNow = geo.fix ? { lat: geo.fix.lat, lng: geo.fix.lng } : null
   const farFromPrevious =
     !!previousCapture &&
@@ -132,6 +141,15 @@ export default function CapturePage() {
 
   const species = speciesInput ? speciesInput.name : (existingRecord?.species ?? '')
   const taxon = speciesInput ? speciesInput.taxon : (existingRecord?.taxon ?? null)
+  const had = team ? alreadyHave(team.species, species, tagId) : null
+  const teamHas = had && (
+    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      The team already has <i>{had.name}</i> ({had.individuals}, from {had.collectors.join(', ')}).{' '}
+      <Link to={`/specimen/${had.specimens[0].tagId}`} className="underline">
+        View
+      </Link>
+    </p>
+  )
   const inatAccount = useInatAccount()
   const inatPrefs = useInatPrefs()
   const canShare = inatConfigured() && !!inatAccount
@@ -163,6 +181,11 @@ export default function CapturePage() {
         taxon,
       )
     } else {
+      const [{ recordedBy }, { fieldNumberPrefix }] = await Promise.all([getPrefs('exportPrefs'), getPrefs('collectorPrefs')])
+      const eventId = await eventForCapture(
+        { userId: session.user.id, recordedBy, fieldNumberPrefix },
+        { ...where, accuracyM: geo.fix?.accuracyM ?? 100 },
+      )
       await finalizeRecord({
         id: recordId,
         tagId,
@@ -175,7 +198,7 @@ export default function CapturePage() {
         notes,
         species,
         taxon,
-        eventId: activeEvent?.id,
+        eventId,
         focusScore: bestFocus,
       })
     }
@@ -268,9 +291,9 @@ export default function CapturePage() {
       <header className="flex items-center justify-between bg-sky-50 px-4 py-2">
         <span className="flex flex-col">
           <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
-          {activeEvent && !existingRecord && (
+          {(outing || activeEvent) && !existingRecord && (
             <span className="text-xs text-teal-700">
-              Event {activeEvent.fieldNumber || formatTagId(activeEvent.id)}
+              {outing ? `Shared: ${outing.title}` : `Event ${activeEvent!.fieldNumber || formatTagId(activeEvent!.id)}`}
             </span>
           )}
         </span>
@@ -447,6 +470,7 @@ export default function CapturePage() {
                       className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
                     />
                   )}
+                  {teamHas}
                   <input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
