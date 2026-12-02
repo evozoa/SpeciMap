@@ -13,6 +13,8 @@
 import { db, type InatShare, type LocalPhoto, type LocalRecord, type SpeciMapDB } from '../db/schema'
 import { serverEdit } from '../db/drafts'
 import { formatTagId } from '../lib/tagid'
+import { collectingOrigin } from '../specimens/origin'
+import { specimenView } from '../specimens/view'
 import { loadPhotoBlob } from '../lib/photoUrl'
 import { INAT_API, InatAuthError, getInatJwt } from './auth'
 
@@ -63,6 +65,23 @@ export function observationFor(record: LocalRecord, taxonId: number | null): New
     description: observationDescription(record),
     tag_list: 'SpeciMap',
   }
+}
+
+/**
+ * The record as iNaturalist should see it: a fish sorted out of a lot was
+ * observed where and when the lot was collected, not where it was sorted.
+ */
+async function asCollected(record: LocalRecord, db: SpeciMapDB): Promise<LocalRecord> {
+  const specimen = await db.specimens.get(record.tagId)
+  if (!specimen?.parentTagId) return record
+  const origin = await collectingOrigin(specimenView([record], specimen), db)
+  if (!origin.known) {
+    throw new InatTerminalError(
+      `Collecting place unknown: check source lot ${formatTagId(origin.tagId)} (not on this device, or its links form a loop)`,
+    )
+  }
+  const { lat, lng, gpsAccuracyM, capturedAt } = origin.first
+  return { ...record, lat, lng, gpsAccuracyM, capturedAt }
 }
 
 export interface ShareOptions {
@@ -138,11 +157,12 @@ export class InatShareRunner {
         observationId = await this.client.findObservationByUuid(share.uuid)
       }
       if (!observationId) {
+        const collected = await asCollected(record, this.db)
         const species = record.species?.trim()
         const taxonId =
           record.taxon?.id ?? (species ? await this.client.matchTaxon(species) : null)
         observationId = await this.client.createObservation(
-          observationFor({ ...record, inat: share }, taxonId),
+          observationFor({ ...collected, inat: share }, taxonId),
         )
       }
       share = (await this.patch(record.id, { observationId }))!

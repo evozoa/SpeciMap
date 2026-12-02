@@ -9,6 +9,7 @@ import InatRecordPanel from '../inat/InatRecordPanel'
 import { usePhotoUrl } from '../lib/photoUrl'
 import { formatTagId, parseTagId } from '../lib/tagid'
 import LocationPicker from '../map/LocationPicker'
+import { collectingOrigin } from '../specimens/origin'
 import { distanceMetres, specimenView, type SpecimenView } from '../specimens/view'
 import {
   confirmSameSpecimen,
@@ -479,7 +480,8 @@ export default function SpecimenPage() {
     const photos = await db.photos.where('recordId').anyOf(captures.map((r) => r.id)).toArray()
     const subsamples = await db.subsamples.where('parentTagId').equals(tagId).sortBy('collectedAt')
     const history = locationHistory(captures, await db.scans.where('tagId').equals(tagId).toArray())
-    return { view, photos, subsamples, history }
+    const origin = await collectingOrigin(view)
+    return { view, origin, photos, subsamples, history }
   }, [tagId])
 
   if (data === undefined) return null
@@ -493,7 +495,7 @@ export default function SpecimenPage() {
       </div>
     )
   }
-  const { view, photos, subsamples, history } = data
+  const { view, origin, photos, subsamples, history } = data
   const editable = canEdit(view.custody, userId, orgs ?? [])
   const failed = view.captures.filter((r) => r.status === 'error')
   const myFirst = view.captures.find((r) => r.collectorId === userId)
@@ -554,13 +556,30 @@ export default function SpecimenPage() {
         ))}
       </div>
 
-      <LocationPicker
-        value={{ lat: view.first.lat, lng: view.first.lng }}
-        accuracyM={view.first.gpsAccuracyM}
-        onChange={() => {}}
-        readOnly
-        className="h-64 overflow-hidden rounded-lg"
-      />
+      {origin.known ? (
+        <>
+          <LocationPicker
+            key={origin.tagId}
+            value={{ lat: origin.first.lat, lng: origin.first.lng }}
+            accuracyM={origin.first.gpsAccuracyM}
+            onChange={() => {}}
+            readOnly
+            className="h-64 overflow-hidden rounded-lg"
+          />
+          {origin.tagId !== view.tagId && (
+            <p className="text-xs text-slate-400">
+              Collected {new Date(origin.first.capturedAt).toLocaleDateString()} with lot{' '}
+              <span className="font-mono">{formatTagId(origin.tagId)}</span>. The map shows where the lot was collected.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="rounded-lg bg-amber-950/40 p-3 text-sm text-amber-200">
+          Collecting place unknown:{' '}
+          {origin.reason === 'loop' ? 'the source lots form a loop at' : 'this device has no record of source lot'}{' '}
+          <span className="font-mono">{formatTagId(origin.tagId)}</span>.
+        </p>
+      )}
 
       {editable && (
         <Link to={`/s/${view.tagId}?photos=1`} className="rounded-lg bg-slate-800 px-4 py-3 text-center text-sm font-semibold">

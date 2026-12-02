@@ -4,7 +4,9 @@
  */
 import { zip, strToU8, type AsyncZippable } from 'fflate'
 import { db, type LocalEventPhoto, type LocalPhoto } from '../db/schema'
+import { collectingOrigin } from '../specimens/origin'
 import type { SpecimenView } from '../specimens/view'
+import { formatTagId } from '../lib/tagid'
 import { INAT_API } from '../inat/auth'
 import { isFullRes } from '../lib/image'
 import { loadPhotoBlob } from '../lib/photoUrl'
@@ -60,11 +62,6 @@ async function specimenPhotos(v: SpecimenView): Promise<LocalPhoto[]> {
   return photos.sort((a, b) => order.get(a.recordId)! - order.get(b.recordId)! || a.id.localeCompare(b.id))
 }
 
-/** The specimen's collecting event: that of its earliest capture made in one. */
-export function eventIdOf(v: SpecimenView): string | undefined {
-  return v.captures.find((r) => r.eventId)?.eventId
-}
-
 async function itemsFor(
   specimens: SpecimenView[],
   withPhotos: boolean,
@@ -82,7 +79,20 @@ async function itemsFor(
       warnings.push('Offline: kingdom-to-genus columns are blank. Export again when online to fill them.')
     }
   }
-  const eventIds = [...new Set(specimens.map(eventIdOf).filter((id): id is string => !!id))]
+  const origins = new Map(await Promise.all(specimens.map(async (v) => [v.tagId, await collectingOrigin(v)] as const)))
+  for (const [tagId, o] of origins) {
+    if (o.known) continue
+    const why =
+      o.reason === 'loop'
+        ? `its source lots form a loop at ${formatTagId(o.tagId)}`
+        : `its source lot ${formatTagId(o.tagId)} is not on this device`
+    warnings.push(`${formatTagId(tagId)}: collecting date, place and event are blank because ${why}.`)
+  }
+  const eventOf = (v: SpecimenView) => {
+    const o = origins.get(v.tagId)
+    return o?.known ? o.eventId : undefined
+  }
+  const eventIds = [...new Set(specimens.map(eventOf).filter((id): id is string => !!id))]
   const events = new Map((await db.events.bulkGet(eventIds)).filter((e) => !!e).map((e) => [e!.id, e!]))
   const fieldNotes = new Map<string, LocalEventPhoto[]>()
   if (withPhotos) {
@@ -100,9 +110,10 @@ async function itemsFor(
           fullRes: isFullRes(p),
         }))
       : []
-    const evId = eventIdOf(v)
+    const evId = eventOf(v)
     items.push({
       specimen: v,
+      origin: origins.get(v.tagId),
       photos,
       classification: v.taxon ? classes.get(v.taxon.id) : undefined,
       partClassifications: v.composition.map((p) => (p.taxon ? classes.get(p.taxon.id) : undefined)),
@@ -154,6 +165,9 @@ Notes
   individualCount is >1 when one vial tag is on a lot.
   Coordinates are WGS84 from the phone GPS at the specimen's first capture;
   coordinateUncertaintyInMeters is the GPS accuracy reported by the phone.
+  Specimens sorted out of a lot have the lot's collecting date, place and
+  event, not those of the sorting (see georeferenceRemarks); these are blank
+  if the lot's record was not available.
   Locality, county, stateProvince and countryCode come from the event, as
   entered by the collector (blank for specimens recorded without an event).
   eventDate is local time with its UTC offset; an interval (start/end) when

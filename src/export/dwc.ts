@@ -15,6 +15,7 @@
 import type { LocalEvent, LocalScan, LocalSubsample } from '../db/schema'
 import type { ExportPrefs, PhotoLicense } from '../lib/prefs'
 import { formatTagId } from '../lib/tagid'
+import type { CollectingOrigin } from '../specimens/origin'
 import type { SpecimenView } from '../specimens/view'
 
 export const SITE = 'https://specimap.org'
@@ -37,6 +38,8 @@ export interface ExportPhoto {
 
 export interface ExportItem {
   specimen: SpecimenView
+  /** Where it was collected; its own first capture when absent. */
+  origin?: CollectingOrigin
   photos: ExportPhoto[]
   classification?: Classification
   event?: LocalEvent
@@ -176,10 +179,17 @@ export function fieldNotesFileName(eventIdValue: string, index: number): string 
   return `fieldnotes/${eventIdValue}_${index + 1}.jpg`
 }
 
+/** The capture with the collecting place and time; null when unknown. */
+function collectedIn({ specimen, origin }: ExportItem) {
+  if (!origin) return specimen.first
+  return origin.known ? origin.first : null
+}
+
 /** dwc:eventDate: the event's interval, or the capture time without one. */
 function eventDateOf(item: ExportItem, tz: (iso: string) => number) {
-  const { specimen: v, event: e } = item
-  const start = e?.eventDate ?? v.first.capturedAt
+  const e = item.event
+  const start = e?.eventDate ?? collectedIn(item)?.capturedAt
+  if (!start) return null
   const s = localIso(start, tz(start))
   if (e?.eventEnd) return { ...s, iso: `${s.iso}/${localIso(e.eventEnd, tz(e.eventEnd)).iso}` }
   return s
@@ -194,7 +204,11 @@ export function occurrenceRow(
   const when = eventDateOf(item, tz)
   const species = v.species
   const taxon = v.taxon
-  const first = v.first
+  const first = collectedIn(item)
+  const georef: string[] = []
+  if (first?.locationAdjusted) georef.push('Position adjusted by hand on a map')
+  if (first && first.tagId !== v.tagId) georef.push(`Collecting location of source lot SpeciMap:${first.tagId}`)
+  if (!first) georef.push('Collecting location unknown: source lot record not available')
   const remarks: string[] = []
   if (taxon && taxon.name.toLowerCase() !== species.toLowerCase()) {
     remarks.push(`Matched to iNaturalist taxon ${taxon.name}`)
@@ -216,10 +230,10 @@ export function occurrenceRow(
     parentEventID: e?.parentEventId ? eventId(e.parentEventId) : '',
     fieldNumber: e?.fieldNumber ?? '',
     recordedBy: e?.recordedBy || prefs.recordedBy.trim(),
-    eventDate: when.iso,
-    year: String(when.y),
-    month: String(when.m),
-    day: String(when.d),
+    eventDate: when?.iso ?? '',
+    year: when ? String(when.y) : '',
+    month: when ? String(when.m) : '',
+    day: when ? String(when.d) : '',
     samplingProtocol: e?.samplingProtocol ?? '',
     samplingEffort: e?.samplingEffort ?? '',
     habitat: e?.habitat ?? '',
@@ -230,13 +244,13 @@ export function occurrenceRow(
     county: e?.county ?? '',
     waterBody: e?.waterBody ?? '',
     locality: e?.locality ?? '',
-    decimalLatitude: first.lat.toFixed(6),
-    decimalLongitude: first.lng.toFixed(6),
-    geodeticDatum: 'WGS84',
+    decimalLatitude: first ? first.lat.toFixed(6) : '',
+    decimalLongitude: first ? first.lng.toFixed(6) : '',
+    geodeticDatum: first ? 'WGS84' : '',
     coordinateUncertaintyInMeters:
-      first.gpsAccuracyM != null ? String(Math.max(1, Math.round(first.gpsAccuracyM))) : '',
-    georeferenceProtocol: 'Phone GPS at time of capture (SpeciMap)',
-    georeferenceRemarks: first.locationAdjusted ? 'Position adjusted by hand on a map' : '',
+      first?.gpsAccuracyM != null ? String(Math.max(1, Math.round(first.gpsAccuracyM))) : '',
+    georeferenceProtocol: first ? 'Phone GPS at time of capture (SpeciMap)' : '',
+    georeferenceRemarks: georef.join('; '),
     scientificName: species,
     verbatimIdentification: species,
     taxonRank: taxon?.rank ?? '',

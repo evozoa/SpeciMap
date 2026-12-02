@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/schema'
 import { buildPackage } from '../export/package'
+import { collectingOrigin } from '../specimens/origin'
 import { buildSpecimens } from '../specimens/view'
 import { isFullRes } from '../lib/image'
 import { setPrefs, usePrefs, type BasisOfRecord, type PhotoLicense } from '../lib/prefs'
@@ -38,11 +39,14 @@ export default function ExportPage() {
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
-  // Specimens, by the local date of their first capture.
+  // Specimens, by the local date they were collected (for one sorted out of a
+  // lot, the lot's date; its own first capture if the lot isn't on this device).
   const selected = useLiveQuery(async () => {
     const all = buildSpecimens(await db.records.toArray(), await db.specimens.toArray())
-    return all.filter((v) => {
-      const day = new Date(v.first.capturedAt).toLocaleDateString('en-CA')
+    const origins = await Promise.all(all.map((v) => collectingOrigin(v)))
+    return all.filter((v, i) => {
+      const o = origins[i]
+      const day = new Date((o.known ? o.first : v.first).capturedAt).toLocaleDateString('en-CA')
       return (!from || day >= from) && (!to || day <= to)
     })
   }, [from, to])

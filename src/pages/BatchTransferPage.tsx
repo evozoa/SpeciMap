@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { cachedMemberships, canCurate } from '../custody/api'
 import { TransferForm } from '../custody/CustodyPanel'
 import { db } from '../db/schema'
-import { eventIdOf } from '../export/package'
+import { collectingOrigin } from '../specimens/origin'
 import { formatTagId } from '../lib/tagid'
 import { buildSpecimens } from '../specimens/view'
 import { describeSubsample } from '../subsamples/store'
@@ -53,12 +53,13 @@ export default function BatchTransferPage() {
         continue
       }
       if (!canCurate(v.custody, userId, orgs)) continue
+      const origin = await collectingOrigin(v)
       items.push({
         tagId: v.tagId,
         kind: v.kind,
         label: v.kind === 'mixed_lot' ? `Mixed lot: ${v.composition.map((p) => p.name).join(', ')}` : v.species || 'No species yet',
         at: v.first.capturedAt,
-        eventId: eventIdOf(v) ?? null,
+        eventId: (origin.known && origin.eventId) || null,
       })
     }
     for (const s of subsamples) {
