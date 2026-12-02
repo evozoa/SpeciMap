@@ -75,15 +75,15 @@ export default function BatchPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/tags" className="text-sm text-slate-400 underline">
+        <Link to="/tags" className="text-sm text-slate-600 underline">
           ← Tag sheets
         </Link>
       </header>
       {info ? (
-        <div className="flex flex-col gap-4 rounded-lg bg-slate-900 p-4">
+        <div className="flex flex-col gap-4 rounded-lg bg-sky-50 p-4">
           <div>
             <h1 className="text-lg font-bold">{info.label ?? 'Unlabeled batch'}</h1>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-600">
               {info.tag_count} × {info.format} · {info.page_size}
               {info.prefix ? ` · prefix ${info.prefix}` : ''}
             </p>
@@ -91,15 +91,15 @@ export default function BatchPage() {
           <button
             onClick={() => void reprint()}
             disabled={busy}
-            className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50"
+            className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
           >
             {busy ? 'Rendering…' : 'Download PDF again'}
           </button>
         </div>
       ) : (
-        <p className="text-slate-400">{error ?? 'Loading…'}</p>
+        <p className="text-slate-600">{error ?? 'Loading…'}</p>
       )}
-      {info && error && <p className="text-sm text-red-400">{error}</p>}
+      {info && error && <p className="text-sm text-red-700">{error}</p>}
     </div>
   )
 }

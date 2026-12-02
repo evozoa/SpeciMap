@@ -16,7 +16,8 @@ import type { LocalEvent, LocalScan, LocalSubsample } from '../db/schema'
 import type { ExportPrefs, PhotoLicense } from '../lib/prefs'
 import { formatTagId } from '../lib/tagid'
 import type { CollectingOrigin } from '../specimens/origin'
-import type { SpecimenView } from '../specimens/view'
+import type { LotBalance } from '../specimens/lots'
+import { KIND_NAMES, type SpecimenView } from '../specimens/view'
 
 export const SITE = 'https://specimap.org'
 
@@ -40,6 +41,8 @@ export interface ExportItem {
   specimen: SpecimenView
   /** Where it was collected; its own first capture when absent. */
   origin?: CollectingOrigin
+  /** For a lot: what is left after specimens were sorted out of it. */
+  balance?: LotBalance
   photos: ExportPhoto[]
   classification?: Classification
   event?: LocalEvent
@@ -56,6 +59,7 @@ export const OCCURRENCE_COLUMNS = [
   'collectionCode',
   'catalogNumber',
   'materialEntityID',
+  'materialEntityRemarks',
   'otherCatalogNumbers',
   'individualCount',
   'eventID',
@@ -98,7 +102,6 @@ export const OCCURRENCE_COLUMNS = [
   'preparations',
   'associatedMedia',
   'associatedReferences',
-  'associatedOccurrences',
   'occurrenceRemarks',
 ] as const
 
@@ -128,6 +131,9 @@ export const SUBSAMPLE_COLUMNS = [
   'recordedBy',
   'materialSampleRemarks',
 ] as const
+
+/** Links between tagged items (dwc:ResourceRelationship): subject, then object. */
+export const RELATIONSHIP_COLUMNS = ['resourceID', 'relationshipOfResource', 'relatedResourceID'] as const
 
 /** One row per location check (a rescan after collection). */
 export const LOCATION_CHECK_COLUMNS = [
@@ -195,6 +201,16 @@ function eventDateOf(item: ExportItem, tz: (iso: string) => number) {
   return s
 }
 
+/** Its rank, the lot it came from, and what has been sorted out of it. */
+function entityRemarks({ specimen: v, balance }: ExportItem): string {
+  const parts = [KIND_NAMES[v.kind]]
+  if (v.parentTagId) parts.push(`sorted from lot SpeciMap:${v.parentTagId}`)
+  if (balance?.sortedOut) {
+    parts.push(`${v.individualCount} individuals as collected, ${balance.sortedOut} since sorted out under their own tags`)
+  }
+  return parts.join('; ')
+}
+
 export function occurrenceRow(
   item: ExportItem,
   prefs: ExportPrefs,
@@ -224,8 +240,9 @@ export function occurrenceRow(
     collectionCode: prefs.collectionCode.trim(),
     catalogNumber: v.custody?.catalogNumber ?? '',
     materialEntityID: `SpeciMap:${v.tagId}`,
+    materialEntityRemarks: entityRemarks(item),
     otherCatalogNumbers: `SpeciMap:${v.tagId}`,
-    individualCount: String(v.individualCount),
+    individualCount: String(isMixed(item) ? v.individualCount : (item.balance?.remaining[0] ?? v.individualCount)),
     eventID: e ? eventId(e.id) : '',
     parentEventID: e?.parentEventId ? eventId(e.parentEventId) : '',
     fieldNumber: e?.fieldNumber ?? '',
@@ -267,7 +284,6 @@ export function occurrenceRow(
     preparations: prefs.basisOfRecord === 'HumanObservation' ? 'photograph' : '',
     associatedMedia: photos.map((p) => p.fileName).join(' | '),
     associatedReferences: shared ? `https://www.inaturalist.org/observations/${shared}` : '',
-    associatedOccurrences: v.parentTagId ? `sorted from mixed lot: ${occurrenceRowId(v.parentTagId, 1)}` : '',
     occurrenceRemarks: v.captures
       .map((r) => r.notes.trim())
       .filter((n, i, all) => n && all.indexOf(n) === i)
@@ -285,6 +301,8 @@ const isMixed = (item: ExportItem) => item.specimen.kind === 'mixed_lot' && item
 /**
  * The occurrence rows for one tag: one row for a specimen; for a mixed lot,
  * one row per species, sharing the lot's materialEntityID, event and photos.
+ * Fish sorted out of a lot have their own rows, so a lot counts only what is
+ * left in it, and a species with none left has no row.
  */
 export function occurrenceRows(
   item: ExportItem,
@@ -292,14 +310,16 @@ export function occurrenceRows(
   tz: (iso: string) => number = offsetAt,
 ): Row<typeof OCCURRENCE_COLUMNS>[] {
   const base = occurrenceRow(item, prefs, tz)
-  if (!isMixed(item)) return [base]
+  const left = item.balance?.remaining
+  if (!isMixed(item)) return left?.[0] === 0 ? [] : [base]
   const v = item.specimen
-  return v.composition.map((p, i) => {
+  return v.composition.flatMap((p, i) => {
+    if (left?.[i] === 0) return []
     const c = item.partClassifications?.[i] ?? {}
-    return {
+    return [{
       ...base,
       occurrenceID: occurrenceRowId(v.tagId, i + 1),
-      individualCount: String(p.count),
+      individualCount: String(left?.[i] ?? p.count),
       scientificName: p.name,
       verbatimIdentification: p.name,
       taxonRank: p.taxon?.rank ?? '',
@@ -311,7 +331,7 @@ export function occurrenceRows(
       order: c.order ?? '',
       family: c.family ?? '',
       genus: c.genus ?? '',
-    }
+    }]
   })
 }
 
@@ -323,8 +343,9 @@ export function multimediaRows(
   const { specimen: v, photos } = item
   const created = localIso(v.first.capturedAt, tz(v.first.capturedAt)).iso
   const who = prefs.recordedBy.trim()
-  // A mixed lot's photos show the whole jar: linked to its first row.
-  const linked = occurrenceRowId(v.tagId, isMixed(item) ? 1 : null)
+  // A mixed lot's photos show the whole jar: linked to its first row. A lot
+  // that was sorted out completely has no row of its own to link to.
+  const linked = occurrenceRows(item, prefs, tz)[0]?.occurrenceID ?? ''
   return photos.map((p, i) => ({
     occurrenceID: linked,
     type: 'StillImage',
@@ -344,13 +365,15 @@ export function multimediaRows(
 export function subsampleExportRow(
   s: LocalSubsample,
   prefs: ExportPrefs,
+  /** The specimen or lot it ultimately came from, and that one's occurrence. */
+  source: { tagId: string; occurrenceID: string },
   tz: (iso: string) => number = offsetAt,
 ): Row<typeof SUBSAMPLE_COLUMNS> {
   return {
     materialSampleID: `SpeciMap:${s.tagId}`,
     relationshipOfResource: 'subsample of',
-    materialEntityID: `SpeciMap:${s.parentTagId}`,
-    occurrenceID: occurrenceId(s.parentTagId),
+    materialEntityID: `SpeciMap:${source.tagId}`,
+    occurrenceID: source.occurrenceID,
     materialSampleType: s.sampleType,
     preparations: s.preservation,
     eventID: s.eventId ? eventId(s.eventId) : '',

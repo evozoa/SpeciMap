@@ -141,10 +141,10 @@ export default function CameraView({ onCapture }: Props) {
   if (cameraError) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-slate-600">
           Camera unavailable ({cameraError}). Use your camera app instead:
         </p>
-        <label className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold">
+        <label className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold">
           Take photo
           <input
             type="file"

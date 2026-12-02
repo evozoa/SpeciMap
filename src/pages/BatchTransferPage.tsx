@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { cachedMemberships, canCurate } from '../custody/api'
 import { TransferForm } from '../custody/CustodyPanel'
-import { db } from '../db/schema'
+import { db, type SpecimenKind } from '../db/schema'
 import { collectingOrigin } from '../specimens/origin'
 import { formatTagId } from '../lib/tagid'
 import { buildSpecimens } from '../specimens/view'
@@ -13,7 +13,7 @@ import { SIZE_NAMES } from '../boxes/store'
 
 interface Item {
   tagId: string
-  kind: 'specimen' | 'mixed_lot' | 'subsample' | 'container'
+  kind: SpecimenKind | 'subsample' | 'container'
   label: string
   at: string
   eventId: string | null
@@ -148,7 +148,7 @@ export default function BatchTransferPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4 pb-28 text-sm">
       <header className="flex items-center justify-between">
-        <Link to="/transfers" className="text-slate-400 underline">
+        <Link to="/transfers" className="text-slate-600 underline">
           ← Transfers
         </Link>
         <h1 className="text-lg font-bold">Transfer several</h1>
@@ -158,7 +158,7 @@ export default function BatchTransferPage() {
         <TransferForm tagIds={ordered} onCancel={() => setSending(false)} onDone={() => navigate('/transfers', { replace: true })} />
       ) : (
         <>
-          <p className="text-slate-400">
+          <p className="text-slate-600">
             Choose what to send, e.g. a whole field season. Each item gets its own entry in the chain of custody, and
             the recipient can accept them all at once.
           </p>
@@ -166,27 +166,27 @@ export default function BatchTransferPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search tag, species or sample type"
-            className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600"
+            className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500"
           />
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={withSubsamples} onChange={(e) => setWithSubsamples(e.target.checked)} className="h-5 w-5 accent-emerald-500" />
+            <input type="checkbox" checked={withSubsamples} onChange={(e) => setWithSubsamples(e.target.checked)} className="h-5 w-5 accent-teal-700" />
             Include subsamples (they transfer separately from their specimens)
           </label>
           {data && data.notUploaded > 0 && (
-            <p className="text-amber-300">
+            <p className="text-amber-800">
               {data.notUploaded} of your items haven't uploaded yet and can't be transferred until they do.
             </p>
           )}
-          {data && groups.length === 0 && <p className="text-slate-400">Nothing you hold matches.</p>}
+          {data && groups.length === 0 && <p className="text-slate-600">Nothing you hold matches.</p>}
 
           {groups.map((g) => {
             const ids = g.items.map((it) => it.tagId)
             const all = ids.every((id) => picked.has(id))
             return (
-              <section key={g.key} className="flex flex-col gap-1 rounded-lg bg-slate-900 p-3">
+              <section key={g.key} className="flex flex-col gap-1 rounded-lg bg-sky-50 p-3">
                 <label className="flex items-center gap-2 font-semibold">
-                  <input type="checkbox" checked={all} onChange={(e) => toggle(ids, e.target.checked)} className="h-5 w-5 accent-emerald-500" />
-                  {g.title} <span className="font-normal text-slate-400">({ids.length})</span>
+                  <input type="checkbox" checked={all} onChange={(e) => toggle(ids, e.target.checked)} className="h-5 w-5 accent-teal-700" />
+                  {g.title} <span className="font-normal text-slate-600">({ids.length})</span>
                 </label>
                 {g.items.map((it) => (
                   <label key={it.tagId} className="flex items-center gap-2 pl-7">
@@ -194,23 +194,23 @@ export default function BatchTransferPage() {
                       type="checkbox"
                       checked={picked.has(it.tagId)}
                       onChange={(e) => toggle(it.kind === 'container' ? withContents(it.tagId) : [it.tagId], e.target.checked)}
-                      className="h-4 w-4 accent-emerald-500"
+                      className="h-4 w-4 accent-teal-700"
                     />
                     <span className="font-mono">{formatTagId(it.tagId)}</span>
-                    <span className={`truncate text-slate-400 ${it.kind === 'specimen' ? 'italic' : ''}`}>{it.label}</span>
+                    <span className={`truncate text-slate-600 ${it.kind === 'individual' || it.kind === 'sorted_lot' ? 'italic' : ''}`}>{it.label}</span>
                   </label>
                 ))}
               </section>
             )
           })}
 
-          <div className="fixed inset-x-0 bottom-0 bg-slate-950/95 p-4">
+          <div className="fixed inset-x-0 bottom-0 bg-white/95 p-4">
             <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
               <span>{ordered.length} selected</span>
               <button
                 disabled={ordered.length === 0}
                 onClick={() => setSending(true)}
-                className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold disabled:opacity-40"
+                className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold disabled:opacity-40"
               >
                 Continue
               </button>

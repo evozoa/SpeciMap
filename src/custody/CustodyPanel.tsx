@@ -60,14 +60,14 @@ function PartyInput({ onChange }: { onChange: (p: Party | null) => void }) {
     <div className="flex flex-col gap-2">
       <div className="flex gap-4">
         <label className="flex items-center gap-2">
-          <input type="radio" checked={mode === 'org'} onChange={() => setMode('org')} className="accent-emerald-500" /> A collection
+          <input type="radio" checked={mode === 'org'} onChange={() => setMode('org')} className="accent-teal-700" /> A collection
         </label>
         <label className="flex items-center gap-2">
-          <input type="radio" checked={mode === 'email'} onChange={() => setMode('email')} className="accent-emerald-500" /> A person
+          <input type="radio" checked={mode === 'email'} onChange={() => setMode('email')} className="accent-teal-700" /> A person
         </label>
       </div>
       {mode === 'org' ? (
-        <select value={orgId} onChange={(e) => setOrgId(e.target.value)} className="rounded bg-slate-800 px-3 py-2">
+        <select value={orgId} onChange={(e) => setOrgId(e.target.value)} className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2">
           <option value="">Choose a collection…</option>
           {orgs.map((o) => (
             <option key={o.id} value={o.id}>
@@ -81,7 +81,7 @@ function PartyInput({ onChange }: { onChange: (p: Party | null) => void }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Their SpeciMap sign-in email"
-          className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600"
+          className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500"
         />
       )}
     </div>
@@ -114,37 +114,37 @@ export function TransferForm({ tagIds, onDone, onCancel }: { tagIds: string[]; o
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-slate-700 p-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-slate-300 p-3">
       <h3 className="font-semibold">
         Transfer custody{tagIds.length > 1 && ` of ${tagIds.length} items`}
       </h3>
       <PartyInput onChange={onParty} />
-      <select value={purpose} onChange={(e) => setPurpose(e.target.value as Purpose)} className="rounded bg-slate-800 px-3 py-2">
+      <select value={purpose} onChange={(e) => setPurpose(e.target.value as Purpose)} className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2">
         {PURPOSES.map((p) => (
           <option key={p.value} value={p.value}>
             {p.label}
           </option>
         ))}
       </select>
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional), e.g. shipment or loan number" className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600" />
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional), e.g. shipment or loan number" className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500" />
       <div className="flex flex-col gap-1">
         <span>Where is it now?</span>
-        <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Shipped by FedEx; Lab freezer 2" className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600" />
-        <span className="text-xs text-slate-500">
+        <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Shipped by FedEx; Lab freezer 2" className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500" />
+        <span className="text-xs text-slate-600">
           {geo.fix ? `GPS ±${Math.round(geo.fix.accuracyM)} m will be logged with it.` : geo.error ? 'No GPS: type a place.' : 'Getting GPS…'}
         </span>
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-600">
         Custody changes only when the recipient accepts. After that they control who can see it; you will always see
         what you collected and where it is.
         {tagIds.length > 1 && ' If any item cannot be sent, none are, and the error names it.'}
       </p>
-      {error && <p className="text-red-400">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
       <div className="flex gap-3">
-        <button onClick={onCancel} className="flex-1 rounded bg-slate-700 px-3 py-2">
+        <button onClick={onCancel} className="flex-1 rounded bg-slate-200 px-3 py-2">
           Cancel
         </button>
-        <button onClick={() => void submit()} disabled={busy} className="flex-1 rounded bg-emerald-600 px-3 py-2 font-semibold disabled:opacity-50">
+        <button onClick={() => void submit()} disabled={busy} className="flex-1 rounded bg-teal-700 text-white px-3 py-2 font-semibold disabled:opacity-50">
           {tagIds.length > 1 ? `Send ${tagIds.length} items` : 'Send transfer'}
         </button>
       </div>
@@ -206,10 +206,10 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
   const notUploaded = !custody
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4 text-sm">
       <h2 className="font-semibold">Custody</h2>
       {notUploaded ? (
-        <p className="text-slate-400">Held by you. Custody and privacy can be changed once it has uploaded.</p>
+        <p className="text-slate-600">Held by you. Custody and privacy can be changed once it has uploaded.</p>
       ) : (
         <>
           <p>
@@ -218,25 +218,25 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
             {' · '}
             {VISIBILITY.find((v) => v.value === custody.visibility)?.label}
           </p>
-          {!online && <p className="text-slate-500">Connect to the internet to see the chain of custody or make changes.</p>}
+          {!online && <p className="text-slate-600">Connect to the internet to see the chain of custody or make changes.</p>}
 
           {chain && chain.length > 0 && (
-            <ol className="flex flex-col gap-1 border-l border-slate-700 pl-3">
+            <ol className="flex flex-col gap-1 border-l border-slate-300 pl-3">
               {chain.map((t) => (
                 <li key={t.id}>
-                  <span className="text-slate-400">{new Date(t.created_at).toLocaleDateString()}</span> {t.from_label} → {t.to_label}{' '}
-                  <span className="text-slate-400">
+                  <span className="text-slate-600">{new Date(t.created_at).toLocaleDateString()}</span> {t.from_label} → {t.to_label}{' '}
+                  <span className="text-slate-600">
                     ({PURPOSES.find((p) => p.value === t.purpose)?.label.split(' ')[0].toLowerCase()}, {STATUS[t.status]}
                     {t.catalog_number ? `, ${t.catalog_number}` : ''})
                   </span>
-                  {t.note && <span className="block text-xs text-slate-500">{t.note}</span>}
+                  {t.note && <span className="block text-xs text-slate-600">{t.note}</span>}
                 </li>
               ))}
             </ol>
           )}
 
           {pending && (curator || pending.created_by === userId) && (
-            <button onClick={() => void act(() => cancelTransfer(pending.id))} className="self-start rounded bg-slate-700 px-3 py-1.5">
+            <button onClick={() => void act(() => cancelTransfer(pending.id))} className="self-start rounded bg-slate-200 px-3 py-1.5">
               Withdraw transfer to {pending.to_label}
             </button>
           )}
@@ -251,10 +251,10 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                       type="radio"
                       checked={custody.visibility === v.value}
                       onChange={() => void act(() => setPrivacy(tagId, v.value, custody.generalizePublic))}
-                      className="mt-1 accent-emerald-500"
+                      className="mt-1 accent-teal-700"
                     />
                     <span>
-                      {v.label} <span className="text-xs text-slate-500">{v.detail}</span>
+                      {v.label} <span className="text-xs text-slate-600">{v.detail}</span>
                     </span>
                   </label>
                 ))}
@@ -264,7 +264,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                       type="checkbox"
                       checked={!custody.generalizePublic}
                       onChange={(e) => void act(() => setPrivacy(tagId, 'public', !e.target.checked))}
-                      className="accent-emerald-500"
+                      className="accent-teal-700"
                     />
                     Show exact coordinates publicly (otherwise rounded to about 10 km)
                   </label>
@@ -275,7 +275,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                 <div className="flex flex-col gap-2">
                   <span className="font-medium">Shared with</span>
                   {shares.map((s) => (
-                    <span key={s.id} className="flex items-center justify-between rounded bg-slate-800 px-3 py-1.5">
+                    <span key={s.id} className="flex items-center justify-between rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-1.5">
                       {s.label}
                       <button onClick={() => void act(() => unshareTag(s.id))} className="text-xs underline">
                         Remove
@@ -286,7 +286,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                   <button
                     disabled={!sharing}
                     onClick={() => sharing && void act(() => shareTag(tagId, sharing))}
-                    className="self-start rounded bg-slate-700 px-3 py-1.5 disabled:opacity-50"
+                    className="self-start rounded bg-slate-200 px-3 py-1.5 disabled:opacity-50"
                   >
                     Share
                   </button>
@@ -300,7 +300,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                   onChange={(e) => setCatalog(e.target.value)}
                   onBlur={() => catalog.trim() !== (custody.catalogNumber ?? '') && void act(() => setCatalogNumber(tagId, catalog))}
                   placeholder="Assigned by the collection, e.g. AUM 12345"
-                  className="rounded bg-slate-800 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-600"
+                  className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-500"
                 />
               </label>
 
@@ -315,7 +315,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
                     }}
                   />
                 ) : (
-                  <button onClick={() => setTransferring(true)} className="rounded-lg bg-slate-800 px-4 py-2 font-semibold">
+                  <button onClick={() => setTransferring(true)} className="rounded-lg bg-white ring-1 ring-inset ring-slate-300 px-4 py-2 font-semibold">
                     Transfer custody…
                   </button>
                 ))}
@@ -323,7 +323,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
           )}
         </>
       )}
-      {error && <p className="text-red-400">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
     </section>
   )
 }

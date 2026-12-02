@@ -26,7 +26,7 @@ export function LocationCheck({ tagId, to }: { tagId: string; to: string }) {
       navigate(`${to}?scan=${id}`, { replace: true })
     })
   }, [id, tagId, to, session, navigate])
-  return <div className="flex min-h-full items-center justify-center p-6 text-slate-400">Logging location…</div>
+  return <div className="flex min-h-full items-center justify-center p-6 text-slate-600">Logging location…</div>
 }
 
 /** Shown on a specimen or subsample page right after a location check. */
@@ -56,7 +56,7 @@ export function ScanBanner({ scanId, onDifferentFish }: { scanId: string; onDiff
         : 'no GPS fix: type where it is'
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-sky-800 bg-sky-950/50 p-3 text-sm text-sky-100">
+    <div className="flex flex-col gap-2 rounded-lg border border-sky-300 bg-sky-100 p-3 text-sm text-sky-900">
       <p>
         <span className="font-semibold">Location check logged</span> {new Date(scan.scannedAt).toLocaleTimeString()} · {where}
       </p>
@@ -65,7 +65,7 @@ export function ScanBanner({ scanId, onDifferentFish }: { scanId: string; onDiff
         onChange={(e) => setPlace(e.target.value)}
         onBlur={() => void setScanPlace(scanId, place).then(kick)}
         placeholder="Where is it? e.g. Range 4, shelf B (optional)"
-        className="rounded bg-slate-900 px-3 py-2 placeholder:text-slate-500"
+        className="rounded bg-sky-50 px-3 py-2 placeholder:text-slate-500"
       />
       <div className="flex flex-wrap gap-3 text-xs">
         <button onClick={() => void removeScan(scanId).then(kick)} className="underline">
@@ -98,7 +98,7 @@ function coords(e: HistoryEntry) {
       href={`https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lng}#map=17/${e.lat}/${e.lng}`}
       target="_blank"
       rel="noreferrer"
-      className="font-mono text-xs text-emerald-400 underline"
+      className="font-mono text-xs text-teal-700 underline"
     >
       {text}
     </a>
@@ -110,21 +110,21 @@ export function LocationHistory({ history, userId }: { history: HistoryEntry[]; 
   const last = lastKnown(history)
   const checks = history.filter((e) => e.kind === 'scan').length
   return (
-    <section className="rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="rounded-lg bg-sky-50 p-4 text-sm">
       <h2 className="mb-1 font-semibold">
-        Location history <span className="text-xs font-normal text-slate-500">({checks} check{checks === 1 ? '' : 's'})</span>
+        Location history <span className="text-xs font-normal text-slate-600">({checks} check{checks === 1 ? '' : 's'})</span>
       </h2>
       {last && history.length > 1 && (
-        <p className="mb-2 text-slate-300">
+        <p className="mb-2 text-slate-700">
           Last known: {last.place || 'GPS position'}, {new Date(last.at).toLocaleDateString()}
         </p>
       )}
       <ul>
         {[...history].reverse().map((e) => (
-          <li key={e.id} className="flex flex-col border-t border-slate-800 py-2 first:border-0">
+          <li key={e.id} className="flex flex-col border-t border-slate-200 py-2 first:border-0">
             <span>
               <span className="font-medium">{LABEL[e.kind]}</span>{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-600">
                 {new Date(e.at).toLocaleString()}
                 {e.by !== userId && ' · another collector'}
               </span>
@@ -134,7 +134,7 @@ export function LocationHistory({ history, userId }: { history: HistoryEntry[]; 
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-slate-500">Each later scan of this tag logs where it was seen.</p>
+      <p className="mt-1 text-xs text-slate-600">Each later scan of this tag logs where it was seen.</p>
     </section>
   )
 }

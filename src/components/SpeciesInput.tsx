@@ -161,10 +161,10 @@ export default function SpeciesInput({ value, taxon, onChange, onBlur, id, class
         <ul
           id={listId}
           role="listbox"
-          className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 shadow-xl"
+          className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-slate-300 bg-sky-50 shadow-xl"
         >
           {remote?.fuzzy && remote.hits.length > 0 && (
-            <li className="px-3 pt-2 text-xs text-amber-300">Did you mean…</li>
+            <li className="px-3 pt-2 text-xs text-amber-800">Did you mean…</li>
           )}
           {shown.map((s, i) => (
             <li
@@ -176,27 +176,27 @@ export default function SpeciesInput({ value, taxon, onChange, onBlur, id, class
                 e.preventDefault()
                 pick(s)
               }}
-              className={`cursor-pointer px-3 py-2 ${i === active ? 'bg-slate-700' : 'hover:bg-slate-800'}`}
+              className={`cursor-pointer px-3 py-2 ${i === active ? 'bg-slate-200' : 'hover:bg-slate-100'}`}
             >
               {s.kind === 'taxon' ? (
                 <>
                   <span className="italic">{s.taxon.name}</span>
                   {rankLabel(s.taxon.rank) && (
-                    <span className="ml-1 text-xs text-slate-500">({s.taxon.rank})</span>
+                    <span className="ml-1 text-xs text-slate-600">({s.taxon.rank})</span>
                   )}
                   {s.taxon.commonName && (
-                    <span className="block text-xs text-slate-400">{s.taxon.commonName}</span>
+                    <span className="block text-xs text-slate-600">{s.taxon.commonName}</span>
                   )}
                 </>
               ) : (
                 <>
                   <span className="italic">{s.name}</span>
-                  <span className="block text-xs text-slate-500">used before, not matched</span>
+                  <span className="block text-xs text-slate-600">used before, not matched</span>
                 </>
               )}
             </li>
           ))}
-          {loading && <li className="px-3 py-2 text-xs text-slate-500">Searching iNaturalist…</li>}
+          {loading && <li className="px-3 py-2 text-xs text-slate-600">Searching iNaturalist…</li>}
         </ul>
       )}
 
@@ -208,7 +208,7 @@ export default function SpeciesInput({ value, taxon, onChange, onBlur, id, class
 function TaxonStatus({ value, taxon }: { value: string; taxon: Taxon | null }) {
   if (!taxon) {
     return (
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-slate-600">
         Not matched to iNaturalist yet; it will be checked when online.
       </p>
     )
@@ -216,7 +216,7 @@ function TaxonStatus({ value, taxon }: { value: string; taxon: Taxon | null }) {
   const details = [rankLabel(taxon.rank), taxon.commonName].filter(Boolean).join(' · ')
   const same = taxon.name.toLowerCase() === value.toLowerCase()
   return (
-    <p className="mt-1 text-xs text-emerald-400">
+    <p className="mt-1 text-xs text-teal-700">
       ✓ {same ? 'Matched on iNaturalist' : <>Linked to <i>{taxon.name}</i></>}
       {details && ` · ${details}`}
     </p>

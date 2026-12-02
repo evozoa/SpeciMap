@@ -139,8 +139,8 @@ export default function TagsPage() {
   if (!session) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6">
-        <p className="text-slate-400">Sign in to generate tag sheets.</p>
-        <Link to="/auth" className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold">
+        <p className="text-slate-600">Sign in to generate tag sheets.</p>
+        <Link to="/auth" className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold">
           Sign in
         </Link>
       </div>
@@ -150,7 +150,7 @@ export default function TagsPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-6 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/" className="text-sm text-slate-400 underline">
+        <Link to="/" className="text-sm text-slate-600 underline">
           ← Home
         </Link>
         <h1 className="text-xl font-bold">Tag sheets</h1>
@@ -166,7 +166,7 @@ export default function TagsPage() {
               max={MAX_BATCH}
               value={count}
               onChange={(e) => setCount(Number(e.target.value))}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
+              className="rounded-lg border border-slate-300 bg-sky-50 px-3 py-2"
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
@@ -179,7 +179,7 @@ export default function TagsPage() {
                 // One page per field sheet: a tag-sized count is far too many.
                 if (next === 'fieldsheet' && count > 20) setCount(10)
               }}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
+              className="rounded-lg border border-slate-300 bg-sky-50 px-3 py-2"
             >
               <option value="insert">Insert (inside vial)</option>
               <option value="punch">Punch-hole (under cap)</option>
@@ -192,7 +192,7 @@ export default function TagsPage() {
             <select
               value={pageSize}
               onChange={(e) => setPageSize(e.target.value as PageSize)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
+              className="rounded-lg border border-slate-300 bg-sky-50 px-3 py-2"
             >
               <option value="letter">Letter</option>
               <option value="a4">A4</option>
@@ -204,7 +204,7 @@ export default function TagsPage() {
               value={prefix}
               onChange={(e) => setPrefix(e.target.value.toUpperCase().slice(0, 6))}
               placeholder="PS26"
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono"
+              className="rounded-lg border border-slate-300 bg-sky-50 px-3 py-2 font-mono"
             />
           </label>
         </div>
@@ -214,49 +214,49 @@ export default function TagsPage() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Pond survey June 2026"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-3 py-2"
           />
         </label>
         <button
           disabled={!!busy || !navigator.onLine}
-          className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50"
+          className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
         >
           {busy ?? 'Generate & download PDF'}
         </button>
         {!navigator.onLine && (
-          <p className="text-sm text-amber-400">
+          <p className="text-sm text-amber-800">
             Generating tags requires a connection (IDs are registered first so
             every printed tag scans).
           </p>
         )}
-        {error && <p className="text-sm text-red-400">{error}</p>}
-        <p className="text-xs text-slate-500">
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        <p className="text-xs text-slate-600">
           Print at 100% ("Actual Size") on waterproof laser paper. Each sheet
           includes a 50mm calibration ruler — measure it before cutting.
         </p>
       </form>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
           Previous batches
         </h2>
         {batches.length === 0 && (
-          <p className="text-sm text-slate-500">No batches yet.</p>
+          <p className="text-sm text-slate-600">No batches yet.</p>
         )}
         {batches.map((b) => (
           <Link
             key={b.id}
             to={`/tags/${b.id}`}
-            className="flex items-center justify-between rounded-lg bg-slate-900 p-3"
+            className="flex items-center justify-between rounded-lg bg-sky-50 p-3"
           >
             <div>
               <div className="font-semibold">{b.label ?? 'Unlabeled batch'}</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-slate-600">
                 {b.tag_count} × {b.format} · {b.page_size} ·{' '}
                 {new Date(b.created_at).toLocaleDateString()}
               </div>
             </div>
-            <span className="text-sm text-emerald-400">Reprint →</span>
+            <span className="text-sm text-teal-700">Reprint →</span>
           </Link>
         ))}
       </section>

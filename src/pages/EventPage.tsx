@@ -62,7 +62,7 @@ export function FieldSheetScan() {
     return <Navigate to="/auth" replace />
   }
   return (
-    <div className="flex min-h-full items-center justify-center p-6 text-slate-400">
+    <div className="flex min-h-full items-center justify-center p-6 text-slate-600">
       {error ?? 'Opening field sheet…'}
     </div>
   )
@@ -75,7 +75,7 @@ function SheetPhoto({ photo }: { photo: LocalEventPhoto }) {
       <img src={url} className="w-full rounded-lg object-cover" />
     </a>
   ) : (
-    <div className="aspect-[3/4] w-full rounded-lg bg-slate-800" />
+    <div className="aspect-[3/4] w-full rounded-lg bg-white ring-1 ring-inset ring-slate-300" />
   )
 }
 
@@ -114,11 +114,11 @@ function Field({
   const save = () => {
     if (value.trim() !== saved) void updateEvent(event.id, { [k]: value.trim() }).then(kick)
   }
-  const cls = 'rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600'
+  const cls = 'rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500'
   return (
     <label className="flex flex-col gap-1">
       <span>
-        {hint ?? label} {hint && <span className="text-xs text-slate-500">({label})</span>}
+        {hint ?? label} {hint && <span className="text-xs text-slate-600">({label})</span>}
       </span>
       {multiline ? (
         <textarea value={value} rows={3} onChange={(e) => setValue(e.target.value)} onBlur={save} placeholder={placeholder} className={cls} />
@@ -131,7 +131,7 @@ function Field({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4 text-sm">
       <h2 className="font-semibold">{title}</h2>
       {children}
     </section>
@@ -170,8 +170,8 @@ export default function EventPage() {
   if (!event) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-3">
-        <p className="text-slate-400">Event not found on this device.</p>
-        <Link to="/events" className="text-emerald-400 underline">
+        <p className="text-slate-600">Event not found on this device.</p>
+        <Link to="/events" className="text-teal-700 underline">
           Events
         </Link>
       </div>
@@ -189,21 +189,21 @@ export default function EventPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/events" className="text-sm text-slate-400 underline">
+        <Link to="/events" className="text-sm text-slate-600 underline">
           ← Events
         </Link>
         <span className="text-right">
           <span className="block text-lg font-bold">{event.fieldNumber || 'Event'}</span>
-          <span className="font-mono text-xs text-slate-500">eventID {formatTagId(event.id)}</span>
+          <span className="font-mono text-xs text-slate-600">eventID {formatTagId(event.id)}</span>
         </span>
       </header>
 
       {event.status === 'error' && (
-        <p className="rounded-lg bg-red-900/50 p-3 text-sm text-red-200">Upload failed: {event.lastError}</p>
+        <p className="rounded-lg bg-red-100 p-3 text-sm text-red-800">Upload failed: {event.lastError}</p>
       )}
 
       <div
-        className={`flex items-center justify-between gap-3 rounded-lg p-4 text-sm ${isActive ? 'bg-emerald-900/50' : 'bg-slate-900'}`}
+        className={`flex items-center justify-between gap-3 rounded-lg p-4 text-sm ${isActive ? 'bg-teal-100' : 'bg-sky-50'}`}
       >
         <span>
           {isActive
@@ -213,22 +213,22 @@ export default function EventPage() {
               : 'Not active on this phone.'}
         </span>
         {isActive ? (
-          <button onClick={() => void endEvent(event.id).then(kick)} className="shrink-0 rounded bg-slate-700 px-3 py-1.5 font-semibold">
+          <button onClick={() => void endEvent(event.id).then(kick)} className="shrink-0 rounded bg-slate-200 px-3 py-1.5 font-semibold">
             End event
           </button>
         ) : event.eventEnd ? (
-          <button onClick={() => void resumeEvent(event.id).then(kick)} className="shrink-0 rounded bg-slate-700 px-3 py-1.5 font-semibold">
+          <button onClick={() => void resumeEvent(event.id).then(kick)} className="shrink-0 rounded bg-slate-200 px-3 py-1.5 font-semibold">
             Resume
           </button>
         ) : (
-          <button onClick={() => void setActiveEvent(event.id)} className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 font-semibold">
+          <button onClick={() => void setActiveEvent(event.id)} className="shrink-0 rounded bg-teal-700 text-white px-3 py-1.5 font-semibold">
             Make active
           </button>
         )}
       </div>
 
       {!mine && (
-        <p className="text-xs text-amber-300">
+        <p className="text-xs text-amber-800">
           This field sheet belongs to another collector. Joining someone else's event is coming
           with shared events; for now, edits here stay on this phone.
         </p>
@@ -239,7 +239,7 @@ export default function EventPage() {
           <Field event={event} k="fieldNumber" label="fieldNumber" hint="Field number" />
           <label className="flex flex-col gap-1">
             <span>
-              Start <span className="text-xs text-slate-500">(eventDate)</span>
+              Start <span className="text-xs text-slate-600">(eventDate)</span>
             </span>
             <input
               type="datetime-local"
@@ -247,7 +247,7 @@ export default function EventPage() {
               onChange={(e) =>
                 e.target.value && void updateEvent(event.id, { eventDate: new Date(e.target.value).toISOString() }).then(kick)
               }
-              className="rounded bg-slate-800 px-2 py-2"
+              className="rounded bg-white ring-1 ring-inset ring-slate-300 px-2 py-2"
             />
           </label>
         </div>
@@ -276,19 +276,19 @@ export default function EventPage() {
               }
               className="h-56 overflow-hidden rounded-lg"
             />
-            <p className="font-mono text-xs text-slate-500">
+            <p className="font-mono text-xs text-slate-600">
               {event.decimalLatitude.toFixed(6)}, {event.decimalLongitude.toFixed(6)}
               {event.coordinateUncertaintyInMeters != null && ` ±${Math.round(event.coordinateUncertaintyInMeters)} m`}
               {' '}· drag the pin to adjust
             </p>
           </>
         ) : (
-          <p className="text-slate-400">{geo.error ? `GPS unavailable (${geo.error})` : 'Getting GPS fix…'}</p>
+          <p className="text-slate-600">{geo.error ? `GPS unavailable (${geo.error})` : 'Getting GPS fix…'}</p>
         )}
       </Section>
 
       <Section title="Field notes">
-        <p className="text-slate-400">
+        <p className="text-slate-600">
           Photograph the completed field sheet; the photos are linked as <i>fieldNotes</i>.
         </p>
         <div className="grid grid-cols-2 gap-2">
@@ -296,22 +296,22 @@ export default function EventPage() {
             <SheetPhoto key={p.id} photo={p} />
           ))}
         </div>
-        <label className="self-start rounded bg-slate-700 px-3 py-2 font-semibold">
+        <label className="self-start rounded bg-slate-200 px-3 py-2 font-semibold">
           Photograph field sheet
           <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void addSheetPhoto(e.target.files?.[0])} />
         </label>
       </Section>
 
       <Section title={`Specimens (${specimens?.length ?? 0})`}>
-        {specimens?.length === 0 && <p className="text-slate-500">None yet. Scan vial tags while this event is active.</p>}
+        {specimens?.length === 0 && <p className="text-slate-600">None yet. Scan vial tags while this event is active.</p>}
         <ul className="flex flex-col">
           {specimens?.map((v) => (
-            <li key={v.tagId} className="border-t border-slate-800 py-2 first:border-0">
+            <li key={v.tagId} className="border-t border-slate-200 py-2 first:border-0">
               <Link to={`/specimen/${v.tagId}`} className="flex justify-between gap-2">
                 <span className="font-mono">{formatTagId(v.tagId)}</span>
-                <span className="truncate italic text-slate-300">
-                  {v.species || <span className="not-italic text-slate-600">no species</span>}
-                  {v.individualCount > 1 && <span className="not-italic text-slate-400"> × {v.individualCount}</span>}
+                <span className="truncate italic text-slate-700">
+                  {v.species || <span className="not-italic text-slate-500">no species</span>}
+                  {v.individualCount > 1 && <span className="not-italic text-slate-600"> × {v.individualCount}</span>}
                 </span>
               </Link>
             </li>
@@ -336,31 +336,31 @@ export function EventsPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/" className="text-sm text-slate-400 underline">
+        <Link to="/" className="text-sm text-slate-600 underline">
           ← Home
         </Link>
         <h1 className="text-xl font-bold">Events</h1>
       </header>
-      <p className="text-sm text-slate-400">
+      <p className="text-sm text-slate-600">
         Scan a field sheet's QR code to start an event. Print field sheets from{' '}
-        <Link to="/tags" className="text-emerald-400 underline">
+        <Link to="/tags" className="text-teal-700 underline">
           Tag sheets
         </Link>
         .
       </p>
-      {events.length === 0 && <p className="text-sm text-slate-500">No events yet.</p>}
+      {events.length === 0 && <p className="text-sm text-slate-600">No events yet.</p>}
       {events.map((e) => (
-        <Link key={e.id} to={`/event/${e.id}`} className="flex items-center gap-3 rounded-lg bg-slate-900 p-3">
+        <Link key={e.id} to={`/event/${e.id}`} className="flex items-center gap-3 rounded-lg bg-sky-50 p-3">
           <div className="min-w-0 flex-1">
             <div className="font-semibold">{e.fieldNumber || formatTagId(e.id)}</div>
-            <div className="truncate text-sm text-slate-300">{e.locality || e.waterBody || 'No locality yet'}</div>
-            <div className="text-xs text-slate-400">
+            <div className="truncate text-sm text-slate-700">{e.locality || e.waterBody || 'No locality yet'}</div>
+            <div className="text-xs text-slate-600">
               {new Date(e.eventDate).toLocaleString()} · {counts?.get(e.id)?.size ?? 0} specimens
             </div>
           </div>
-          {active?.id === e.id && <span className="rounded-full bg-emerald-700 px-2 py-1 text-xs">Active</span>}
+          {active?.id === e.id && <span className="rounded-full bg-teal-700 text-white px-2 py-1 text-xs">Active</span>}
           {e.status !== 'synced' && (
-            <span className={`rounded-full px-2 py-1 text-xs ${e.status === 'error' ? 'bg-red-700' : 'bg-amber-600'}`}>
+            <span className={`rounded-full px-2 py-1 text-xs ${e.status === 'error' ? 'bg-red-700 text-white' : 'bg-amber-700 text-white'}`}>
               {e.status === 'error' ? 'Needs attention' : 'Queued'}
             </span>
           )}

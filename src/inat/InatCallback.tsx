@@ -28,11 +28,11 @@ export default function InatCallback() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col items-center justify-center gap-4 p-6 text-center">
-      {!state && <p className="text-slate-400">Connecting to iNaturalist…</p>}
+      {!state && <p className="text-slate-600">Connecting to iNaturalist…</p>}
       {state && (
         <>
-          <p className={state.ok ? 'text-emerald-300' : 'text-red-300'}>{state.message}</p>
-          <Link to="/settings" className="text-emerald-400 underline">
+          <p className={state.ok ? 'text-teal-700' : 'text-red-700'}>{state.message}</p>
+          <Link to="/settings" className="text-teal-700 underline">
             Back to Settings
           </Link>
         </>

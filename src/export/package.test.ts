@@ -87,6 +87,7 @@ describe('buildPackage', () => {
       'photos/7Q4MK2XRC_1.jpg',
       'photos/7Q4MK2XRC_2.jpg',
       'photos/EAANEGW67_1.jpg',
+      'relationships.csv',
       'subsamples.csv',
     ])
     expect(strFromU8(files['location_checks.csv'])).toContain('SpeciMap:7Q4MK2XRC,2026-11-20T')

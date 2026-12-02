@@ -9,6 +9,7 @@ import type { LocalPhoto, LocalRecord } from '../db/schema'
 import { TerminalSyncError, type SyncTransport } from './engine'
 import type { RemoteSpecimen } from './pull'
 import { compositionRow, type RemoteMaterialEntity, type SpecimenTransport } from '../specimens/store'
+import { specimenKind } from '../specimens/view'
 import { db } from '../db/schema'
 import { eventRow, type EventTransport, type RemoteEvent } from '../events/sync'
 import { boxRow, placementRow, type BoxTransport, type RemoteBox, type RemotePlacement } from '../boxes/sync'
@@ -267,7 +268,7 @@ export const specimenTransport: SpecimenTransport = {
       .update({
         individual_count: s.individualCount,
         confirmed_capture_ids: s.confirmedCaptureIds,
-        kind: s.kind ?? 'specimen',
+        kind: specimenKind(s),
         composition: compositionRow(s.composition),
         parent_tag_id: s.parentTagId ?? null,
         updated_at: new Date().toISOString(),

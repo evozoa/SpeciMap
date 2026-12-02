@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { SpeciMapDB } from '../db/schema'
 import { blankEvent } from '../events/store'
 import { capture } from '../test/fixtures'
-import { createSubsample, describeSubsample, updateSubsample } from './store'
+import { createSubsample, describeSubsample, subsampleSource, subsamplesOf, updateSubsample } from './store'
 
 let n = 0
 const fresh = () => new SpeciMapDB(`subs-${++n}`)
@@ -34,7 +34,16 @@ describe('subsamples', () => {
     await expect(createSubsample({ ...base, parentTagId: 'EVENT0001' }, db)).rejects.toThrow(/collecting event, not a specimen/)
     await createSubsample(base, db)
     await expect(createSubsample(base, db)).rejects.toThrow(/already a subsample/)
-    await expect(createSubsample({ ...base, tagId: 'TUBE00002', parentTagId: 'TUBE00001' }, db)).rejects.toThrow(/subsample, not a specimen/)
+  })
+
+  it('takes a subsample of a subsample and finds the specimen behind it', async () => {
+    const db = fresh()
+    await createSubsample(base, db)
+    await createSubsample({ ...base, tagId: 'TUBE00002', parentTagId: 'TUBE00001', sampleType: 'DNA extract' }, db)
+    expect(await subsampleSource('TUBE00002', db)).toBe('SPEC00001')
+    expect((await subsamplesOf(['SPEC00001'], db)).map((s) => s.tagId)).toEqual(['TUBE00001', 'TUBE00002'])
+    // SPEC00001 was never recorded here: it can't become a subsample of its own subsample.
+    await expect(createSubsample({ ...base, tagId: 'SPEC00001', parentTagId: 'TUBE00002' }, db)).rejects.toThrow(/taken from this tag/)
   })
 
   it('re-queues a synced subsample when edited', async () => {

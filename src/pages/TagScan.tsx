@@ -3,10 +3,10 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
 import CapturePage from '../capture/CapturePage'
-import { db } from '../db/schema'
+import { db, type SpecimenKind } from '../db/schema'
 import { getActiveEvent } from '../events/store'
 import { LocationCheck } from '../scans/ScanViews'
-import { REUSE_HOURS } from '../specimens/view'
+import { KIND_NAMES, REUSE_HOURS, specimenKind } from '../specimens/view'
 import { setKind } from '../specimens/store'
 import {
   DEFAULT_CAPACITY,
@@ -61,7 +61,7 @@ function TagScanFor() {
   const { session, loading } = useAuth()
   const [params] = useSearchParams()
   const userId = session?.user.id
-  const [chosen, setChosen] = useState<{ rank: TagRank | 'mixed_lot'; parentTagId: string | null } | null>(null)
+  const [chosen, setChosen] = useState<{ rank: Choice; parentTagId: string | null } | null>(null)
   // Packing: which container, and whether it can take this tag.
   const packing = useLiveQuery(async () => {
     const p = await getPacking()
@@ -101,7 +101,7 @@ function TagScanFor() {
     if (fieldSession || params.get('photos')) return <CapturePage />
     return mayLog ? <LocationCheck tagId={tagId} to={`/specimen/${tagId}`} /> : <Navigate to={`/specimen/${tagId}`} replace />
   }
-  if (chosen?.rank === 'specimen' || chosen?.rank === 'mixed_lot') return <CapturePage />
+  if (chosen && chosen.rank in KIND_NAMES) return <CapturePage />
   if (chosen?.rank === 'event') return <Navigate to={`/e/${tagId}`} replace />
   if (chosen?.rank === 'box') return <NewBox tagId={tagId} userId={session.user.id} onBack={() => setChosen(null)} />
   if (chosen?.rank === 'subsample') {
@@ -111,11 +111,16 @@ function TagScanFor() {
     <RankChooser
       tagId={tagId}
       onChoose={(rank, parentTagId) => {
-        if (rank === 'mixed_lot') void setKind(tagId, 'mixed_lot').then(() => setChosen({ rank, parentTagId }))
+        if (rank in KIND_NAMES) void chooseKind(tagId, rank as SpecimenKind).then(() => setChosen({ rank, parentTagId }))
         else setChosen({ rank, parentTagId })
       }}
     />
   )
+}
+
+/** Individual is the default, so it is stored only to undo an earlier choice. */
+async function chooseKind(tagId: string, kind: SpecimenKind) {
+  if (specimenKind(await db.specimens.get(tagId)) !== kind) await setKind(tagId, kind)
 }
 
 /** Put a scanned item into the box being packed, with undo. */
@@ -156,29 +161,29 @@ function PackItem({ tagId, boxTagId, target, userId }: { tagId: string; boxTagId
             <span className="font-mono text-2xl font-bold">{result.position}</span>
           </p>
           {result.previous && (
-            <p className="text-sm text-amber-300">
+            <p className="text-sm text-amber-800">
               Moved from {result.previous.boxTagId === boxTagId ? '' : `box ${formatTagId(result.previous.boxTagId)}, `}
               {result.previous.position}.
             </p>
           )}
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-600">
             {count}/{box?.capacity ?? 100} in this box. Scan the next vial or tube with your camera.
           </p>
           <ScanBanner scanId={result.scanId} />
         </>
       ) : (
-        <p className={error ? 'text-red-400' : 'text-slate-400'}>{error ?? 'Placing…'}</p>
+        <p className={error ? 'text-red-700' : 'text-slate-600'}>{error ?? 'Placing…'}</p>
       )}
       <div className="flex justify-center gap-3 text-sm">
         {result && (
-          <button onClick={() => void undo()} className="rounded bg-slate-700 px-3 py-2">
+          <button onClick={() => void undo()} className="rounded bg-slate-200 px-3 py-2">
             Undo
           </button>
         )}
-        <Link to={`/box/${boxTagId}`} className="rounded bg-slate-700 px-3 py-2">
+        <Link to={`/box/${boxTagId}`} className="rounded bg-slate-200 px-3 py-2">
           Open box
         </Link>
-        <button onClick={() => void stopPacking().then(() => location.reload())} className="rounded bg-slate-700 px-3 py-2">
+        <button onClick={() => void stopPacking().then(() => location.reload())} className="rounded bg-slate-200 px-3 py-2">
           Stop packing
         </button>
       </div>
@@ -206,13 +211,13 @@ function NewBox({ tagId, userId, onBack }: { tagId: string; userId: string; onBa
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4 text-sm">
       <header className="flex items-center justify-between">
-        <button onClick={onBack} className="text-slate-400 underline">
+        <button onClick={onBack} className="text-slate-600 underline">
           ← Back
         </button>
         <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
       </header>
       <h1 className="text-xl font-bold">New storage container</h1>
-      <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4">
+      <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4">
         {(['2ml', '20ml', 'carton', 'rack', 'shelf'] as const).map((s) => (
           <label key={s} className="flex items-start gap-3">
             <input
@@ -222,31 +227,31 @@ function NewBox({ tagId, userId, onBack }: { tagId: string; userId: string; onBa
                 setSize(s)
                 setCapacity(String(DEFAULT_CAPACITY[s]))
               }}
-              className="mt-0.5 h-5 w-5 accent-emerald-500"
+              className="mt-0.5 h-5 w-5 accent-teal-700"
             />
             <span>
-              {SIZE_NAMES[s]} <span className="block text-xs text-slate-500">{KIND_DETAIL[s]}</span>
+              {SIZE_NAMES[s]} <span className="block text-xs text-slate-600">{KIND_DETAIL[s]}</span>
             </span>
           </label>
         ))}
         {!isGrid(size) && (
           <label className="flex items-center justify-between gap-3">
             Number of positions
-            <input type="number" min={1} max={100} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="w-20 rounded bg-slate-800 px-3 py-2 text-right" />
+            <input type="number" min={1} max={100} value={capacity} onChange={(e) => setCapacity(e.target.value)} className="w-20 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 text-right" />
           </label>
         )}
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Label (optional), e.g. Fin clips 2026, box 3"
-          className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600"
+          className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500"
         />
       </section>
-      {error && <p className="text-red-400">{error}</p>}
-      <button onClick={() => void save(true)} className="rounded-lg bg-emerald-600 px-4 py-3 text-base font-semibold">
+      {error && <p className="text-red-700">{error}</p>}
+      <button onClick={() => void save(true)} className="rounded-lg bg-teal-700 text-white px-4 py-3 text-base font-semibold">
         Create and start packing
       </button>
-      <button onClick={() => void save(false)} className="rounded-lg bg-slate-800 px-4 py-3">
+      <button onClick={() => void save(false)} className="rounded-lg bg-white ring-1 ring-inset ring-slate-300 px-4 py-3">
         Create only
       </button>
     </div>
@@ -281,11 +286,11 @@ function PublicOrSignIn({ tagId }: { tagId: string }) {
         <span className="font-bold">SpeciMap</span>
         <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
       </header>
-      <section className="flex flex-col gap-1 rounded-lg bg-slate-900 p-4">
+      <section className="flex flex-col gap-1 rounded-lg bg-sky-50 p-4">
         <h1 className="text-lg font-bold">
-          {info.rank === 'subsample' ? 'Subsample' : info.rank === 'mixed_lot' ? 'Mixed lot' : 'Specimen'}
+          {info.rank === 'subsample' ? 'Subsample' : info.rank === 'specimen' ? 'Specimen' : KIND_NAMES[info.rank]}
         </h1>
-        {info.species && <p className="text-base italic">{info.species}{(info.individualCount ?? 1) > 1 && <span className="not-italic text-slate-400"> × {info.individualCount}</span>}</p>}
+        {info.species && <p className="text-base italic">{info.species}{(info.individualCount ?? 1) > 1 && <span className="not-italic text-slate-600"> × {info.individualCount}</span>}</p>}
         {info.composition && info.composition.length > 0 && (
           <ul>
             {info.composition.map((p, i) => (
@@ -300,20 +305,20 @@ function PublicOrSignIn({ tagId }: { tagId: string }) {
           Held by {info.custodian}
           {info.catalogNumber && <>, catalog no. <span className="font-mono">{info.catalogNumber}</span></>}
         </p>
-        {info.year && <p className="text-slate-400">Collected {info.year}{where && ` · ${where}`}</p>}
+        {info.year && <p className="text-slate-600">Collected {info.year}{where && ` · ${where}`}</p>}
         {info.lat != null && info.lng != null && (
-          <p className="text-slate-400">
+          <p className="text-slate-600">
             {info.lat}, {info.lng}
             {info.generalized && ' (rounded to about 10 km)'}
           </p>
         )}
         {info.parent && (
-          <p className="text-slate-400">
-            Taken from specimen <span className="font-mono">{formatTagId(info.parent)}</span>
+          <p className="text-slate-600">
+            Taken from <span className="font-mono">{formatTagId(info.parent)}</span>
           </p>
         )}
       </section>
-      <Link to="/auth" className="text-center text-emerald-400 underline">
+      <Link to="/auth" className="text-center text-teal-700 underline">
         Sign in for more
       </Link>
     </div>
@@ -328,15 +333,18 @@ async function recentOwnCapture(tagId: string | null, userId: string | undefined
   return captures.some((r) => r.collectorId === userId && r.status !== 'draft' && Date.parse(r.capturedAt) >= since)
 }
 
-const RANKS: { rank: TagRank | 'mixed_lot'; title: string; detail: string }[] = [
-  { rank: 'specimen', title: 'Specimen', detail: 'A fish, or a lot of one species, in a vial or jar. Next: photograph it.' },
+type Choice = Exclude<TagRank, 'specimen'> | SpecimenKind
+
+const RANKS: { rank: Choice; title: string; detail: string }[] = [
+  { rank: 'individual', title: 'Individual', detail: 'One specimen. Next: photograph it.' },
+  { rank: 'sorted_lot', title: 'Sorted lot', detail: 'Several specimens of one species, in one vial or jar.' },
   { rank: 'mixed_lot', title: 'Mixed lot', detail: 'A jar of several species, e.g. a whole seine haul, to sort later.' },
-  { rank: 'subsample', title: 'Subsample', detail: 'Tissue taken from a specimen, e.g. a fin clip in a 2 mL tube.' },
+  { rank: 'subsample', title: 'Subsample', detail: 'Part of a specimen, lot or other subsample, e.g. a fin clip or DNA extract.' },
   { rank: 'event', title: 'Collecting event', detail: 'A field sheet: the site, date, method and collectors.' },
   { rank: 'box', title: 'Box, rack or shelf', detail: 'Storage: tube and vial boxes, cardboard boxes, freezer racks, museum shelves. Scan what goes in to give it a position.' },
 ]
 
-function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: TagRank | 'mixed_lot', parentTagId: string | null) => void }) {
+function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choice, parentTagId: string | null) => void }) {
   const [hint, setHint] = useState<{ suggestion: Suggestion; format: string | null } | null>(null)
   // A tag unused on this phone may be in use elsewhere: check before offering it.
   const [claim, setClaim] = useState<'checking' | 'free' | 'taken'>(navigator.onLine ? 'checking' : 'free')
@@ -375,7 +383,8 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: TagR
     }
   }, [tagId])
 
-  const suggested = hint?.suggestion.rank ?? null
+  const hinted = hint?.suggestion.rank ?? null
+  const suggested: Choice | null = hinted === 'specimen' ? 'individual' : hinted
   const parent = hint?.suggestion.parentTagId ?? null
   const why =
     suggested && hint?.format
@@ -390,9 +399,9 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: TagR
     return (
       <Centered>
         <div className="flex max-w-sm flex-col gap-3 text-center">
-          <p className="font-mono text-lg font-bold text-slate-200">{formatTagId(tagId)}</p>
+          <p className="font-mono text-lg font-bold text-slate-800">{formatTagId(tagId)}</p>
           <p>This tag is already in use by someone else, and its record isn't shared with you.</p>
-          <Link to="/" className="text-emerald-400 underline">
+          <Link to="/" className="text-teal-700 underline">
             Home
           </Link>
         </div>
@@ -403,14 +412,14 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: TagR
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/" className="text-sm text-slate-400 underline">
+        <Link to="/" className="text-sm text-slate-600 underline">
           ← Home
         </Link>
         <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
       </header>
       <div>
         <h1 className="text-xl font-bold">New tag: what does it mark?</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-slate-600">
           Any SpeciMap tag can be used for any of these. The choice is fixed once you save.
         </p>
       </div>
@@ -421,15 +430,15 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: TagR
             key={rank}
             onClick={() => onChoose(rank, rank === 'subsample' ? parent : null)}
             className={`flex flex-col gap-1 rounded-lg border p-4 text-left ${
-              isSuggested ? 'border-emerald-500 bg-emerald-950/40' : 'border-slate-700 bg-slate-900'
+              isSuggested ? 'border-teal-600 bg-teal-50' : 'border-slate-300 bg-sky-50'
             }`}
           >
             <span className="flex items-center justify-between">
               <span className="text-lg font-semibold">{title}</span>
-              {isSuggested && <span className="rounded bg-emerald-700 px-2 py-0.5 text-xs font-semibold">Suggested</span>}
+              {isSuggested && <span className="rounded bg-teal-700 text-white px-2 py-0.5 text-xs font-semibold">Suggested</span>}
             </span>
-            <span className="text-sm text-slate-400">{detail}</span>
-            {isSuggested && why && <span className="text-xs text-emerald-300">Because this tag was {why}.</span>}
+            <span className="text-sm text-slate-600">{detail}</span>
+            {isSuggested && why && <span className="text-xs text-teal-700">Because this tag was {why}.</span>}
           </button>
         )
       })}
@@ -496,7 +505,7 @@ function NewSubsample({
 
   async function save() {
     if (!chosenParent) {
-      setError(typed.trim() ? 'That is not a valid tag number.' : 'Choose the specimen this came from.')
+      setError(typed.trim() ? 'That is not a valid tag number.' : 'Choose what this came from.')
       return
     }
     setBusy(true)
@@ -527,17 +536,17 @@ function NewSubsample({
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4 text-sm">
       <header className="flex items-center justify-between">
-        <button onClick={onBack} className="text-slate-400 underline">
+        <button onClick={onBack} className="text-slate-600 underline">
           ← Back
         </button>
         <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
       </header>
       <h1 className="text-xl font-bold">New subsample</h1>
 
-      <section className="flex flex-col gap-2 rounded-lg bg-slate-900 p-4">
-        <h2 className="font-semibold">Taken from specimen</h2>
+      <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4">
+        <h2 className="font-semibold">Taken from</h2>
         {[...extra, ...list].map((r) => (
-          <label key={r.tagId} className="flex items-center gap-3 rounded bg-slate-800 px-3 py-2">
+          <label key={r.tagId} className="flex items-center gap-3 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2">
             <input
               type="radio"
               name="parent"
@@ -546,30 +555,30 @@ function NewSubsample({
                 setParent(r.tagId)
                 setTyped('')
               }}
-              className="h-5 w-5 accent-emerald-500"
+              className="h-5 w-5 accent-teal-700"
             />
             <span className="font-mono">{formatTagId(r.tagId)}</span>
-            <span className="truncate text-slate-400">{r.species ? <i>{r.species}</i> : ''}</span>
+            <span className="truncate text-slate-600">{r.species ? <i>{r.species}</i> : ''}</span>
           </label>
         ))}
         {list.length === 0 && !extra.length && (
-          <p className="text-slate-400">No specimens recorded on this phone in the last week.</p>
+          <p className="text-slate-600">No specimens recorded on this phone in the last week.</p>
         )}
         <input
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          placeholder="Or type the specimen's tag, e.g. 7Q4M-K2XR-C"
+          placeholder="Or type any specimen, lot or subsample tag"
           autoCapitalize="characters"
-          className="rounded bg-slate-800 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-600"
+          className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-500"
         />
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4">
+      <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4">
         <label className="flex flex-col gap-1">
           <span>
-            Sample type <span className="text-xs text-slate-500">(materialSampleType)</span>
+            Sample type <span className="text-xs text-slate-600">(materialSampleType)</span>
           </span>
-          <input list="sample-types" value={sampleType} onChange={(e) => setSampleType(e.target.value)} placeholder="Fin clip" className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600" />
+          <input list="sample-types" value={sampleType} onChange={(e) => setSampleType(e.target.value)} placeholder="Fin clip" className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500" />
           <datalist id="sample-types">
             {SAMPLE_TYPES.map((t) => (
               <option key={t} value={t} />
@@ -578,9 +587,9 @@ function NewSubsample({
         </label>
         <label className="flex flex-col gap-1">
           <span>
-            Preservation <span className="text-xs text-slate-500">(preparations)</span>
+            Preservation <span className="text-xs text-slate-600">(preparations)</span>
           </span>
-          <input list="preservations" value={preservation} onChange={(e) => setPreservation(e.target.value)} placeholder="95% ethanol" className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600" />
+          <input list="preservations" value={preservation} onChange={(e) => setPreservation(e.target.value)} placeholder="95% ethanol" className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500" />
           <datalist id="preservations">
             {PRESERVATIONS.map((t) => (
               <option key={t} value={t} />
@@ -589,12 +598,12 @@ function NewSubsample({
         </label>
         <label className="flex flex-col gap-1">
           <span>Remarks</span>
-          <input value={remarks} onChange={(e) => setRemarks(e.target.value)} className="rounded bg-slate-800 px-3 py-2" />
+          <input value={remarks} onChange={(e) => setRemarks(e.target.value)} className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2" />
         </label>
       </section>
 
-      {error && <p className="text-red-400">{error}</p>}
-      <button onClick={() => void save()} disabled={busy} className="rounded-lg bg-emerald-600 px-4 py-3 text-base font-semibold disabled:opacity-50">
+      {error && <p className="text-red-700">{error}</p>}
+      <button onClick={() => void save()} disabled={busy} className="rounded-lg bg-teal-700 text-white px-4 py-3 text-base font-semibold disabled:opacity-50">
         Save subsample
       </button>
     </div>
@@ -602,5 +611,5 @@ function NewSubsample({
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-full items-center justify-center p-6 text-slate-400">{children}</div>
+  return <div className="flex min-h-full items-center justify-center p-6 text-slate-600">{children}</div>
 }

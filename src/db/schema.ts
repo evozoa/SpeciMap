@@ -133,17 +133,23 @@ export interface LocalSpecimen {
   individualCount: number
   /** Captures confirmed to be this specimen (clears "possible tag reuse"). */
   confirmedCaptureIds: string[]
-  /** A mixed lot is one tag on a jar of several species (e.g. a seine haul). */
-  kind?: 'specimen' | 'mixed_lot'
+  /** Its rank; 'specimen' (or none) is from older versions: see specimenKind. */
+  kind?: SpecimenKind | 'specimen'
   /** A mixed lot's contents: one entry per species. */
   composition?: LotPart[]
-  /** The mixed lot this specimen or species lot was sorted out of. */
+  /** The lot this was sorted out of. */
   parentTagId?: string | null
   /** Custody, privacy and catalog number: set on the server only. */
   custody?: Custody
   /** 1 = changed here, not yet on the server. */
   dirty: 0 | 1
 }
+
+/**
+ * Ranks of collected material (all dwc:MaterialEntity): a mixed lot is one
+ * tag on a jar of several species, a sorted lot is several of one species.
+ */
+export type SpecimenKind = 'individual' | 'sorted_lot' | 'mixed_lot'
 
 /** One species in a mixed lot. */
 export interface LotPart {
@@ -225,7 +231,7 @@ export interface CachedTag {
  */
 export interface LocalSubsample {
   tagId: string
-  /** The specimen's tag (its dwc:materialEntityID). */
+  /** The tag it was taken from: a specimen, a lot, or another subsample. */
   parentTagId: string
   createdBy: string
   eventId: string | null

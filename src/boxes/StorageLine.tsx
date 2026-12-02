@@ -10,8 +10,8 @@ export default function StorageLine({ tagId }: { tagId: string }) {
   }, [tagId])
   if (!data) return null
   return (
-    <Link to={`/box/${data.box}`} className="rounded-lg bg-slate-900 p-4 text-sm">
-      <span className="text-slate-400">Stored in</span> <span className="text-emerald-400 underline">{data.text}</span>
+    <Link to={`/box/${data.box}`} className="rounded-lg bg-sky-50 p-4 text-sm">
+      <span className="text-slate-600">Stored in</span> <span className="text-teal-700 underline">{data.text}</span>
     </Link>
   )
 }

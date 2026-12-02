@@ -141,12 +141,12 @@ export default function CapturePage() {
 
   const inatToggle =
     canShare && !alreadyShared ? (
-      <label className="flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm">
+      <label className="flex items-center gap-3 rounded-lg border border-slate-300 bg-sky-50 px-4 py-3 text-sm">
         <input
           type="checkbox"
           checked={inatPrefs.shareOnCapture}
           onChange={(e) => void setInatPrefs({ shareOnCapture: e.target.checked })}
-          className="h-5 w-5 accent-emerald-500"
+          className="h-5 w-5 accent-teal-700"
         />
         Also share to iNaturalist
       </label>
@@ -206,13 +206,13 @@ export default function CapturePage() {
           <h1 className="text-xl font-bold">
             Tag {tagId ? formatTagId(tagId) : ''} scanned
           </h1>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-600">
             Sign in once to record specimens. After that, capturing works
             offline in the field.
           </p>
           <Link
             to="/auth"
-            className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold"
+            className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold"
           >
             Sign in
           </Link>
@@ -241,7 +241,7 @@ export default function CapturePage() {
           }}
         >
           <h1 className="text-xl font-bold">Unrecognized tag</h1>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-600">
             The scanned code is not a valid SpeciMap tag. You can enter the
             printed tag number manually:
           </p>
@@ -250,10 +250,10 @@ export default function CapturePage() {
             onChange={(e) => setManualEntry(e.target.value)}
             placeholder="7Q4M-K2XR-C"
             autoCapitalize="characters"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-center font-mono text-lg"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3 text-center font-mono text-lg"
           />
-          {manualError && <p className="text-sm text-red-400">{manualError}</p>}
-          <button className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold">
+          {manualError && <p className="text-sm text-red-700">{manualError}</p>}
+          <button className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold">
             Open tag
           </button>
         </form>
@@ -265,16 +265,16 @@ export default function CapturePage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex items-center justify-between bg-slate-900 px-4 py-2">
+      <header className="flex items-center justify-between bg-sky-50 px-4 py-2">
         <span className="flex flex-col">
           <span className="font-mono text-lg font-bold">{formatTagId(tagId)}</span>
           {activeEvent && !existingRecord && (
-            <span className="text-xs text-emerald-300">
+            <span className="text-xs text-teal-700">
               Event {activeEvent.fieldNumber || formatTagId(activeEvent.id)}
             </span>
           )}
         </span>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-slate-600">
           {geo.fix
             ? `GPS ±${Math.round(geo.fix.accuracyM)}m`
             : geo.error
@@ -284,7 +284,7 @@ export default function CapturePage() {
       </header>
 
       {previousCapture && step === 'camera' && (
-        <div className="bg-sky-900/60 px-4 py-2 text-sm text-sky-200">
+        <div className="bg-sky-100 px-4 py-2 text-sm text-sky-900">
           This tag is already recorded — new photos will be added to that
           record.{' '}
           <Link className="underline" to={`/specimen/${previousCapture.tagId}`}>
@@ -299,19 +299,19 @@ export default function CapturePage() {
         <div className="flex flex-1 flex-col">
           <img src={previewUrl} className="min-h-0 flex-1 object-contain" />
           <div className="flex flex-col gap-3 p-4">
-            <p className="text-center font-semibold text-amber-400">
+            <p className="text-center font-semibold text-amber-800">
               This photo looks blurry.
             </p>
             <div className="flex gap-3">
               <button
                 onClick={() => void retake()}
-                className="flex-1 rounded-lg bg-slate-700 px-4 py-3 font-semibold"
+                className="flex-1 rounded-lg bg-slate-200 px-4 py-3 font-semibold"
               >
                 Retake
               </button>
               <button
                 onClick={() => setStep('confirm-tag')}
-                className="flex-1 rounded-lg bg-emerald-600 px-4 py-3 font-semibold"
+                className="flex-1 rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold"
               >
                 Keep anyway
               </button>
@@ -333,20 +333,20 @@ export default function CapturePage() {
             </p>
             <button
               onClick={() => setStep('location')}
-              className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold"
+              className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold"
             >
               Yes, it matches
             </button>
             <div className="flex gap-3">
               <button
                 onClick={() => void retake()}
-                className="flex-1 rounded-lg bg-slate-700 px-4 py-3"
+                className="flex-1 rounded-lg bg-slate-200 px-4 py-3"
               >
                 Retake
               </button>
               <button
                 onClick={() => setStep('camera')}
-                className="flex-1 rounded-lg bg-slate-700 px-4 py-3"
+                className="flex-1 rounded-lg bg-slate-200 px-4 py-3"
               >
                 Add another photo
               </button>
@@ -355,7 +355,7 @@ export default function CapturePage() {
                   setTagId(null)
                   setManualEntry('')
                 }}
-                className="flex-1 rounded-lg bg-slate-700 px-4 py-3"
+                className="flex-1 rounded-lg bg-slate-200 px-4 py-3"
               >
                 Wrong tag
               </button>
@@ -366,13 +366,13 @@ export default function CapturePage() {
 
       {step === 'location' && existingRecord && (
         <div className="flex flex-1 flex-col justify-center gap-3 p-4">
-          <p className="text-center text-sm text-slate-400">
+          <p className="text-center text-sm text-slate-600">
             Adding {photos.length} photo{photos.length > 1 ? 's' : ''} to the
             record from {new Date(existingRecord.capturedAt).toLocaleString()}.
             Its original time and location are kept.
           </p>
           {farFromPrevious && (
-            <div className="rounded-lg border border-amber-700/60 bg-amber-950/40 p-3 text-sm text-amber-100">
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               This tag was first recorded{' '}
               {new Date(existingRecord.capturedAt).toLocaleDateString()}
               {hereNow &&
@@ -380,7 +380,7 @@ export default function CapturePage() {
               . If this is a different fish, the tag has been reused.
               <button
                 onClick={() => setSeparate(true)}
-                className="mt-2 block rounded bg-slate-700 px-3 py-1.5 font-semibold"
+                className="mt-2 block rounded bg-slate-200 px-3 py-1.5 font-semibold"
               >
                 Different fish: record separately
               </button>
@@ -390,20 +390,20 @@ export default function CapturePage() {
             value={species}
             taxon={taxon}
             onChange={onSpecies}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
           />
           <input
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notes to add (optional)"
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
           />
           {inatToggle}
           <button
             onClick={() =>
               void save({ lat: existingRecord.lat, lng: existingRecord.lng })
             }
-            className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold"
+            className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold"
           >
             Add to record
           </button>
@@ -429,35 +429,35 @@ export default function CapturePage() {
                   className="min-h-0 flex-1"
                 />
                 <div className="flex flex-col gap-3 p-4">
-                  <p className="text-center text-sm text-slate-400">
+                  <p className="text-center text-sm text-slate-600">
                     {geo.fix
                       ? `GPS ±${Math.round(geo.fix.accuracyM)}m — drag the pin to adjust`
                       : 'No GPS fix — drag the pin to your location (you can also fix this later)'}
                   </p>
-                  <p className="text-center font-mono text-xs text-slate-500">
+                  <p className="text-center font-mono text-xs text-slate-600">
                     {value.lat.toFixed(6)}, {value.lng.toFixed(6)}
                   </p>
                   {mixedLot ? (
-                    <p className="text-center text-sm text-slate-400">Mixed lot: list its species on the next page.</p>
+                    <p className="text-center text-sm text-slate-600">Mixed lot: list its species on the next page.</p>
                   ) : (
                     <SpeciesInput
                       value={species}
                       taxon={taxon}
                       onChange={onSpecies}
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3"
+                      className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
                     />
                   )}
                   <input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Notes (optional)"
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3"
+                    className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
                   />
           {inatToggle}
                   <button
                     onClick={() => void save(value)}
                     disabled={!geo.fix && !location}
-                    className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50"
+                    className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
                   >
                     Save record
                   </button>
@@ -472,21 +472,21 @@ export default function CapturePage() {
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
           <div className="text-5xl">✓</div>
           <h1 className="text-xl font-bold">Saved</h1>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-600">
             {savedStatus === 'synced'
               ? 'Uploaded to your collection.'
               : `Queued — will upload when online${pending ? ` (${pending} pending)` : ''}.`}
           </p>
           {mixedLot && (
-            <Link to={`/specimen/${tagId}`} className="rounded-lg bg-emerald-700 px-5 py-3 font-semibold">
+            <Link to={`/specimen/${tagId}`} className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold">
               List the species in this lot
             </Link>
           )}
           <div className="flex gap-3">
-            <Link to="/" className="rounded-lg bg-slate-700 px-5 py-3">
+            <Link to="/" className="rounded-lg bg-slate-200 px-5 py-3">
               Done
             </Link>
-            <div className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold">
+            <div className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold">
               Scan the next tag with your camera
             </div>
           </div>

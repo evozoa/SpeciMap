@@ -1,6 +1,6 @@
 /**
  * Subsamples (dwc:MaterialSample), e.g. a fin clip in a 2 mL tube, linked to
- * the specimen they were taken from. Local-first like everything else: made
+ * the specimen, lot or subsample they were taken from. Local-first like everything else: made
  * offline, uploaded by the subsample sync runner (./sync.ts).
  */
 import { db as defaultDb, type LocalSubsample, type SpeciMapDB } from '../db/schema'
@@ -27,11 +27,11 @@ export async function createSubsample(input: NewSubsample, db: SpeciMapDB = defa
     if (await db.subsamples.get(tagId)) throw new Error('This tag is already a subsample')
     if (await db.events.get(tagId)) throw new Error('This tag is already a collecting event')
     if (await db.boxes.get(tagId)) throw new Error('This tag is already a box')
-    if (await db.boxes.get(parent)) throw new Error('The parent is a box, not a specimen')
+    if (await db.boxes.get(parent)) throw new Error('The source is a box, not a specimen')
     const captures = await db.records.where('tagId').equals(tagId).toArray()
     if (captures.some((r) => r.status !== 'draft')) throw new Error('This tag is already a specimen')
-    if (await db.subsamples.get(parent)) throw new Error('The parent is a subsample, not a specimen')
-    if (await db.events.get(parent)) throw new Error('The parent is a collecting event, not a specimen')
+    if (await db.events.get(parent)) throw new Error('The source is a collecting event, not a specimen')
+    if ((await subsampleSource(parent, db)) === tagId) throw new Error('The source was itself taken from this tag')
     const row: LocalSubsample = {
       tagId,
       parentTagId: parent,
@@ -49,6 +49,34 @@ export async function createSubsample(input: NewSubsample, db: SpeciMapDB = defa
     }
     await db.subsamples.add(row)
   })
+}
+
+/**
+ * The specimen or lot a tag's material came from, following subsamples of
+ * subsamples (fin clip > DNA extract) up. A tag that isn't a subsample on
+ * this device is its own source.
+ */
+export async function subsampleSource(tagId: string, db: SpeciMapDB = defaultDb): Promise<string> {
+  const seen = new Set<string>()
+  let tag = tagId
+  while (!seen.has(tag)) {
+    seen.add(tag)
+    const s = await db.subsamples.get(tag)
+    if (!s) return tag
+    tag = s.parentTagId
+  }
+  return tag
+}
+
+/** Every subsample taken from these tags, including subsamples of subsamples. */
+export async function subsamplesOf(tagIds: string[], db: SpeciMapDB = defaultDb): Promise<LocalSubsample[]> {
+  const out = new Map<string, LocalSubsample>()
+  for (let from = tagIds; from.length; ) {
+    const next = (await db.subsamples.where('parentTagId').anyOf(from).toArray()).filter((s) => !out.has(s.tagId))
+    for (const s of next) out.set(s.tagId, s)
+    from = next.map((s) => s.tagId)
+  }
+  return [...out.values()]
 }
 
 type Editable = Pick<LocalSubsample, 'sampleType' | 'preservation' | 'remarks'>

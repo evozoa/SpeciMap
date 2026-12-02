@@ -1,3 +1,4 @@
+import Logo from '../components/Logo'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -47,9 +48,10 @@ export default function AuthPage() {
 
   return (
     <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold">Sign in to SpeciMap</h1>
-        <p className="mt-1 text-sm text-slate-400">
+      <Logo large />
+      <div className="text-center">
+        <h1 className="text-xl font-bold">Sign in</h1>
+        <p className="mt-1 text-sm text-slate-600">
           Sign in once at home — capturing in the field works offline afterwards.
         </p>
       </div>
@@ -63,11 +65,11 @@ export default function AuthPage() {
             placeholder="you@example.org"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
           />
           <button
             disabled={busy}
-            className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50"
+            className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
           >
             {busy ? 'Sending…' : 'Email me a sign-in link'}
           </button>
@@ -87,25 +89,25 @@ export default function AuthPage() {
             placeholder="123456"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-center text-xl tracking-widest"
+            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3 text-center text-xl tracking-widest"
           />
           <button
             disabled={busy || code.trim().length < 6}
-            className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-50"
+            className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
           >
             {busy ? 'Verifying…' : 'Verify code'}
           </button>
           <button
             type="button"
             onClick={() => setStage('email')}
-            className="text-sm text-slate-400 underline"
+            className="text-sm text-slate-600 underline"
           >
             Use a different email
           </button>
         </form>
       )}
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-red-700">{error}</p>}
     </div>
   )
 }

@@ -29,7 +29,7 @@ function download(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-const field = 'rounded bg-slate-800 px-3 py-2'
+const field = 'rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2'
 
 export default function ExportPage() {
   const prefs = usePrefs('exportPrefs')
@@ -90,22 +90,22 @@ export default function ExportPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/settings" className="text-sm text-slate-400 underline">
+        <Link to="/settings" className="text-sm text-slate-600 underline">
           ← Settings
         </Link>
         <h1 className="text-xl font-bold">Darwin Core export</h1>
       </header>
 
-      <p className="text-sm text-slate-400">
+      <p className="text-sm text-slate-600">
         A package for a museum: Darwin Core spreadsheets plus the photos named by
         tag ID. The vial tag goes in <i>materialEntityID</i>; the museum assigns the
         catalog number.
       </p>
 
-      <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4 text-sm">
+      <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4 text-sm">
         <h2 className="font-semibold">Museum and collector</h2>
         <label className="flex flex-col gap-1">
-          Collector name <span className="text-xs text-slate-500">recordedBy, photo credit</span>
+          Collector name <span className="text-xs text-slate-600">recordedBy, photo credit</span>
           <input
             value={prefs.recordedBy}
             onChange={(e) => void setPrefs('exportPrefs', { recordedBy: e.target.value })}
@@ -167,7 +167,7 @@ export default function ExportPage() {
         </label>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg bg-slate-900 p-4 text-sm">
+      <section className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4 text-sm">
         <h2 className="font-semibold">Records</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
@@ -179,22 +179,22 @@ export default function ExportPage() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={field} />
           </label>
         </div>
-        <p className="text-slate-300">
+        <p className="text-slate-700">
           {records.length} specimen{records.length === 1 ? '' : 's'}
           {photoStats &&
             `, ${photoStats.count} photo${photoStats.count === 1 ? '' : 's'} (~${photoStats.mb.toFixed(0)} MB on this phone)`}
         </p>
         {photoStats && photoStats.count > 0 && photoStats.fullRes < photoStats.count && (
-          <p className="text-xs text-amber-300">
+          <p className="text-xs text-amber-800">
             {photoStats.count - photoStats.fullRes} photo(s) are reduced to 2048 px. For photo
             vouchers, turn on full-resolution photos in Settings before capturing.
           </p>
         )}
         {noSpecies > 0 && (
-          <p className="text-xs text-amber-300">{noSpecies} specimen(s) have no species name.</p>
+          <p className="text-xs text-amber-800">{noSpecies} specimen(s) have no species name.</p>
         )}
         {disagree > 0 && (
-          <p className="text-xs text-amber-300">
+          <p className="text-xs text-amber-800">
             {disagree} specimen(s) have disagreeing identifications or a possible reused tag. Review
             them first; disagreements are noted in taxonRemarks.
           </p>
@@ -202,28 +202,28 @@ export default function ExportPage() {
       </section>
 
       {missing.length > 0 && (
-        <p className="text-sm text-amber-300">Add the {missing.join(' and ')} first.</p>
+        <p className="text-sm text-amber-800">Add the {missing.join(' and ')} first.</p>
       )}
       <div className="flex flex-col gap-2">
         <button
           onClick={() => void run(true)}
           disabled={!!busy || missing.length > 0 || records.length === 0}
-          className="rounded-lg bg-emerald-600 px-4 py-3 font-semibold disabled:opacity-40"
+          className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-40"
         >
           Download package (.zip with photos)
         </button>
         <button
           onClick={() => void run(false)}
           disabled={!!busy || missing.length > 0 || records.length === 0}
-          className="rounded-lg bg-slate-700 px-4 py-3 font-semibold disabled:opacity-40"
+          className="rounded-lg bg-slate-200 px-4 py-3 font-semibold disabled:opacity-40"
         >
           Spreadsheet only (.csv)
         </button>
       </div>
-      {busy && <p className="text-center text-sm text-slate-400">{busy}</p>}
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {busy && <p className="text-center text-sm text-slate-600">{busy}</p>}
+      {error && <p className="text-sm text-red-700">{error}</p>}
       {warnings.length > 0 && (
-        <ul className="list-disc rounded-lg bg-amber-950/40 p-3 pl-6 text-xs text-amber-200">
+        <ul className="list-disc rounded-lg bg-amber-50 p-3 pl-6 text-xs text-amber-900">
           {warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}

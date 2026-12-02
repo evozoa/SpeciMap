@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
-import { db, type LocalPhoto, type LocalRecord, type Taxon } from '../db/schema'
+import { db, type LocalPhoto, type LocalRecord, type SpecimenKind, type Taxon } from '../db/schema'
 import { confirmTaxon, keepSpeciesAsTyped, needsNameCheck } from '../db/drafts'
 import SpeciesInput from '../components/SpeciesInput'
 import InatRecordPanel from '../inat/InatRecordPanel'
@@ -10,7 +10,8 @@ import { usePhotoUrl } from '../lib/photoUrl'
 import { formatTagId, parseTagId } from '../lib/tagid'
 import LocationPicker from '../map/LocationPicker'
 import { collectingOrigin } from '../specimens/origin'
-import { distanceMetres, specimenView, type SpecimenView } from '../specimens/view'
+import { lotBalance, sortedFrom } from '../specimens/lots'
+import { KIND_NAMES, distanceMetres, specimenView, type SpecimenView } from '../specimens/view'
 import {
   confirmSameSpecimen,
   moveCaptureToTag,
@@ -32,7 +33,7 @@ function Photo({ photo }: { photo: LocalPhoto }) {
   return url ? (
     <img src={url} className="w-full rounded-lg object-cover" />
   ) : (
-    <div className="aspect-square w-full rounded-lg bg-slate-800" />
+    <div className="aspect-square w-full rounded-lg bg-white ring-1 ring-inset ring-slate-300" />
   )
 }
 
@@ -69,13 +70,13 @@ function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | u
 
   return (
     <form
-      className="flex flex-col gap-1 rounded-lg bg-slate-900 p-4"
+      className="flex flex-col gap-1 rounded-lg bg-sky-50 p-4"
       onSubmit={(e) => {
         e.preventDefault()
         save()
       }}
     >
-      <label htmlFor="species" className="text-sm text-slate-500">
+      <label htmlFor="species" className="text-sm text-slate-600">
         Species <span className="text-xs">(scientificName)</span>
       </label>
       <div className="flex items-start gap-2">
@@ -89,17 +90,17 @@ function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | u
             if (picked) save(name, picked)
           }}
           onBlur={() => save()}
-          className="rounded bg-slate-800 px-3 py-2 placeholder:text-slate-600"
+          className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500"
         />
         <button
           type="submit"
           disabled={!dirty || !mine}
-          className="rounded bg-emerald-600 px-3 py-2 text-sm font-semibold disabled:opacity-40"
+          className="rounded bg-teal-700 text-white px-3 py-2 text-sm font-semibold disabled:opacity-40"
         >
           Save
         </button>
       </div>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-red-700">{error}</p>}
       {check && <NameCheck record={view.identification!} />}
     </form>
   )
@@ -111,13 +112,13 @@ function NameCheck({ record }: { record: LocalRecord }) {
   const typed = review.for
   const run = (p: Promise<void>) => void p.then(kick)
   return (
-    <div className="mt-2 flex flex-col gap-2 rounded-lg border border-amber-700/60 bg-amber-950/40 p-3 text-sm">
+    <div className="mt-2 flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
       {review.candidates.length === 0 ? (
-        <p className="text-amber-200">
+        <p className="text-amber-900">
           iNaturalist has no taxon called <i>{typed}</i> or anything close.
         </p>
       ) : (
-        <p className="text-amber-200">
+        <p className="text-amber-900">
           <i>{typed}</i> isn't an exact iNaturalist name. Did you mean:
         </p>
       )}
@@ -127,17 +128,17 @@ function NameCheck({ record }: { record: LocalRecord }) {
           t.matched?.toLowerCase() === typed.toLowerCase() &&
           t.name.toLowerCase() !== typed.toLowerCase()
         return (
-          <div key={t.id} className="flex flex-col gap-1 rounded bg-slate-900 p-2">
+          <div key={t.id} className="flex flex-col gap-1 rounded bg-sky-50 p-2">
             <div>
               <span className="italic">{t.name}</span>
-              {t.rank !== 'species' && <span className="text-slate-500"> ({t.rank})</span>}
-              {t.commonName && <span className="text-slate-400"> · {t.commonName}</span>}
+              {t.rank !== 'species' && <span className="text-slate-600"> ({t.rank})</span>}
+              {t.commonName && <span className="text-slate-600"> · {t.commonName}</span>}
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => run(confirmTaxon(record.id, t))}
-                className="rounded bg-emerald-600 px-3 py-1 font-semibold"
+                className="rounded bg-teal-700 text-white px-3 py-1 font-semibold"
               >
                 Use <i>{t.name}</i>
               </button>
@@ -145,7 +146,7 @@ function NameCheck({ record }: { record: LocalRecord }) {
                 <button
                   type="button"
                   onClick={() => run(confirmTaxon(record.id, t, { keepName: true }))}
-                  className="rounded bg-slate-700 px-3 py-1"
+                  className="rounded bg-slate-200 px-3 py-1"
                 >
                   Keep <i>{typed}</i>, link to this taxon
                 </button>
@@ -157,7 +158,7 @@ function NameCheck({ record }: { record: LocalRecord }) {
       <button
         type="button"
         onClick={() => void keepSpeciesAsTyped(record.id)}
-        className="self-start text-slate-400 underline"
+        className="self-start text-slate-600 underline"
       >
         Keep <i>{typed}</i> as typed
       </button>
@@ -173,17 +174,17 @@ function Disagreement({ view, userId }: { view: SpecimenView; userId: string | u
     if (name && !choices.has(name.toLowerCase())) choices.set(name.toLowerCase(), r)
   }
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-amber-700/60 bg-amber-950/40 p-4 text-sm">
-      <p className="font-semibold text-amber-200">Identifications disagree</p>
-      <p className="text-amber-100/80">
+    <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+      <p className="font-semibold text-amber-900">Identifications disagree</p>
+      <p className="text-amber-900">
         Captures of this specimen were identified differently. Pick the identification to keep;
         each capture's own identification stays in its history.
       </p>
       {[...choices.values()].map((r) => (
-        <div key={r.id} className="flex items-center justify-between gap-2 rounded bg-slate-900 p-2">
+        <div key={r.id} className="flex items-center justify-between gap-2 rounded bg-sky-50 p-2">
           <span>
             <i>{r.species}</i>
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-slate-600">
               {r.collectorId === userId ? 'You' : 'Another collector'},{' '}
               {new Date(r.identifiedAt ?? r.capturedAt).toLocaleString()}
             </span>
@@ -192,7 +193,7 @@ function Disagreement({ view, userId }: { view: SpecimenView; userId: string | u
             onClick={() =>
               userId && void setSpecimenSpecies(view.captures, userId, r.species!, r.taxon ?? null).then(kick)
             }
-            className="rounded bg-emerald-600 px-3 py-1 font-semibold"
+            className="rounded bg-teal-700 text-white px-3 py-1 font-semibold"
           >
             Use
           </button>
@@ -210,7 +211,7 @@ function MoveCapture({ capture }: { capture: LocalRecord }) {
   const [error, setError] = useState<string | null>(null)
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="rounded bg-slate-700 px-3 py-1">
+      <button onClick={() => setOpen(true)} className="rounded bg-slate-200 px-3 py-1">
         Different fish: move to its new tag
       </button>
     )
@@ -231,26 +232,26 @@ function MoveCapture({ capture }: { capture: LocalRecord }) {
         onChange={(e) => setEntry(e.target.value)}
         placeholder="New tag ID, e.g. 7Q4M-K2XR-C"
         autoCapitalize="characters"
-        className="rounded bg-slate-800 px-3 py-2 font-mono"
+        className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono"
       />
-      {error && <p className="text-xs text-red-300">{error}</p>}
-      <button className="rounded bg-emerald-600 px-3 py-1 font-semibold">Move capture</button>
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      <button className="rounded bg-teal-700 text-white px-3 py-1 font-semibold">Move capture</button>
     </form>
   )
 }
 
 function TagReuse({ view }: { view: SpecimenView }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-red-800/70 bg-red-950/40 p-4 text-sm">
-      <p className="font-semibold text-red-200">Possible tag reuse</p>
-      <p className="text-red-100/80">
+    <div className="flex flex-col gap-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm">
+      <p className="font-semibold text-red-800">Possible tag reuse</p>
+      <p className="text-red-800">
         This tag was captured far apart in time or place. If it's one fish, confirm it. If a
         reprinted or reused tag ended up on a second fish, give that fish a new tag and move its
         capture there.
       </p>
       {view.reuseSuspects.map((r) => (
-        <div key={r.id} className="flex flex-col gap-2 rounded bg-slate-900 p-2">
-          <span className="text-xs text-slate-400">
+        <div key={r.id} className="flex flex-col gap-2 rounded bg-sky-50 p-2">
+          <span className="text-xs text-slate-600">
             {new Date(r.capturedAt).toLocaleString()} ·{' '}
             {describeDistance(distanceMetres(view.first, r))} from the first capture
             {r.species ? (
@@ -265,7 +266,7 @@ function TagReuse({ view }: { view: SpecimenView }) {
       ))}
       <button
         onClick={() => void confirmSameSpecimen(view.tagId, view.reuseSuspects.map((r) => r.id))}
-        className="self-start rounded bg-emerald-700 px-3 py-1 font-semibold"
+        className="self-start rounded bg-teal-700 text-white px-3 py-1 font-semibold"
       >
         Same fish: confirm
       </button>
@@ -284,10 +285,10 @@ function CountField({ view }: { view: SpecimenView }) {
     else setValue(String(view.individualCount))
   }
   return (
-    <label className="flex items-center justify-between gap-3 rounded-lg bg-slate-900 p-4 text-sm">
+    <label className="flex items-center justify-between gap-3 rounded-lg bg-sky-50 p-4 text-sm">
       <span>
-        Individuals <span className="text-xs text-slate-500">(individualCount)</span>
-        <span className="block text-xs text-slate-500">More than 1 if this tag is on a lot.</span>
+        Individuals <span className="text-xs text-slate-600">(individualCount)</span>
+        <span className="block text-xs text-slate-600">As collected, including any sorted out since.</span>
       </span>
       <input
         type="number"
@@ -297,13 +298,41 @@ function CountField({ view }: { view: SpecimenView }) {
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => e.key === 'Enter' && save()}
-        className="w-20 rounded bg-slate-800 px-3 py-2 text-right"
+        className="w-20 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 text-right"
       />
     </label>
   )
 }
 
-// ---- Mixed lots ---------------------------------------------------------------
+// ---- Rank and lots --------------------------------------------------------------
+
+function KindField({ view, editable }: { view: SpecimenView; editable: boolean }) {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4 text-sm">
+      {editable ? (
+        <div className="grid grid-cols-3 gap-2">
+          {(Object.keys(KIND_NAMES) as SpecimenKind[]).map((k) => (
+            <button
+              key={k}
+              aria-pressed={view.kind === k}
+              onClick={() => {
+                setError(null)
+                if (k !== view.kind) void setKind(view.tagId, k).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+              }}
+              className={`rounded px-2 py-2 font-semibold ${view.kind === k ? 'bg-teal-700 text-white' : 'bg-white ring-1 ring-inset ring-slate-300 text-slate-600'}`}
+            >
+              {KIND_NAMES[k]}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="font-semibold">{KIND_NAMES[view.kind]}</span>
+      )}
+      {error && <p className="text-red-700">{error}</p>}
+    </section>
+  )
+}
 
 /** A mixed lot's contents: species and counts. */
 function CompositionEditor({ view, editable }: { view: SpecimenView; editable: boolean }) {
@@ -316,9 +345,9 @@ function CompositionEditor({ view, editable }: { view: SpecimenView; editable: b
   }
   const total = parts.reduce((n, p) => n + (p.count || 0), 0)
   return (
-    <section className="flex flex-col gap-2 rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4 text-sm">
       <h2 className="font-semibold">
-        Mixed lot contents <span className="text-xs font-normal text-slate-500">({total} individuals)</span>
+        Mixed lot contents <span className="text-xs font-normal text-slate-600">({total} individuals)</span>
       </h2>
       {parts.map((p, i) => (
         <div key={i} className="flex items-start gap-2">
@@ -332,7 +361,7 @@ function CompositionEditor({ view, editable }: { view: SpecimenView; editable: b
                 else setParts(next)
               }}
               onBlur={() => save(parts)}
-              className="rounded bg-slate-800 px-3 py-2"
+              className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2"
             />
           ) : (
             <span className="flex-1 italic">{p.name}</span>
@@ -345,17 +374,17 @@ function CompositionEditor({ view, editable }: { view: SpecimenView; editable: b
             disabled={!editable}
             onChange={(e) => setParts(parts.map((q, j) => (j === i ? { ...q, count: parseInt(e.target.value, 10) || 1 } : q)))}
             onBlur={() => save(parts)}
-            className="w-20 rounded bg-slate-800 px-3 py-2 text-right"
+            className="w-20 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 text-right"
           />
           {editable && (
-            <button onClick={() => save(parts.filter((_, j) => j !== i))} className="px-1 py-2 text-slate-400" aria-label="Remove">
+            <button onClick={() => save(parts.filter((_, j) => j !== i))} className="px-1 py-2 text-slate-600" aria-label="Remove">
               ✕
             </button>
           )}
         </div>
       ))}
       {editable && (
-        <button onClick={() => setParts([...parts, { name: '', taxon: null, count: 1 }])} className="self-start rounded bg-slate-800 px-3 py-1.5">
+        <button onClick={() => setParts([...parts, { name: '', taxon: null, count: 1 }])} className="self-start rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-1.5">
           + Add species
         </button>
       )}
@@ -363,35 +392,50 @@ function CompositionEditor({ view, editable }: { view: SpecimenView; editable: b
   )
 }
 
-/** Links between a mixed lot and the lots sorted out of it. */
+/** What was sorted out of a lot, and the lot something was sorted out of. */
 function LotLinks({ view, editable }: { view: SpecimenView; editable: boolean }) {
-  const sorted = useLiveQuery(() => db.specimens.where('tagId').notEqual(view.tagId).filter((s) => s.parentTagId === view.tagId).toArray(), [view.tagId], [])
+  const sorted = useLiveQuery(() => sortedFrom(view.tagId), [view.tagId], [])
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
-  if (view.kind === 'mixed_lot') {
-    return (
-      <section className="rounded-lg bg-slate-900 p-4 text-sm">
-        <h2 className="mb-1 font-semibold">
-          Sorted out of this lot <span className="text-xs font-normal text-slate-500">({sorted?.length ?? 0})</span>
-        </h2>
-        {sorted?.map((s) => (
-          <Link key={s.tagId} to={`/specimen/${s.tagId}`} className="block font-mono text-emerald-400 underline">
-            {formatTagId(s.tagId)}
-          </Link>
-        ))}
-        <p className="mt-1 text-xs text-slate-500">
-          Tag each sorted species lot or individual as a specimen, then set this lot as its source on its page.
-        </p>
-      </section>
-    )
-  }
+  const balance = lotBalance(view, sorted)
+  const left = balance.remaining.reduce((n, r) => n + r, 0)
   return (
-    <section className="flex flex-col gap-1 rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="flex flex-col gap-1 rounded-lg bg-sky-50 p-4 text-sm">
+      {(view.kind !== 'individual' || sorted.length > 0) && (
+        <div className="mb-2 border-b border-slate-200 pb-2">
+          <h2 className="mb-1 font-semibold">
+            Sorted out of this lot{' '}
+            <span className="text-xs font-normal text-slate-600">
+              ({balance.sortedOut} of {view.individualCount}, {left} left)
+            </span>
+          </h2>
+          {sorted.map((s) => (
+            <Link key={s.tagId} to={`/specimen/${s.tagId}`} className="flex gap-2">
+              <span className="font-mono text-teal-700 underline">{formatTagId(s.tagId)}</span>
+              <span className="truncate text-slate-600">
+                {s.species ? <i>{s.species}</i> : KIND_NAMES[s.kind]}
+                {s.individualCount > 1 && ` × ${s.individualCount}`}
+              </span>
+            </Link>
+          ))}
+          {balance.unmatched.length > 0 && (
+            <p className="text-xs text-amber-800">
+              {balance.unmatched.length} sorted out with a species that isn't on this lot's list, so not subtracted.
+            </p>
+          )}
+          {balance.overdrawn && (
+            <p className="text-xs text-amber-800">More were sorted out than this lot was recorded as holding. Check its count.</p>
+          )}
+          <p className="mt-1 text-xs text-slate-600">
+            Give each sorted lot or individual its own tag, then set this lot as its source on its page.
+          </p>
+        </div>
+      )}
       <span>
-        Sorted out of mixed lot{' '}
+        Sorted out of lot{' '}
         {view.parentTagId ? (
           <>
-            <Link to={`/specimen/${view.parentTagId}`} className="font-mono text-emerald-400 underline">
+            <Link to={`/specimen/${view.parentTagId}`} className="font-mono text-teal-700 underline">
               {formatTagId(view.parentTagId)}
             </Link>
             {editable && (
@@ -401,7 +445,7 @@ function LotLinks({ view, editable }: { view: SpecimenView; editable: boolean })
             )}
           </>
         ) : (
-          <span className="text-slate-500">(none)</span>
+          <span className="text-slate-600">(none)</span>
         )}
       </span>
       {editable && !view.parentTagId && (
@@ -411,45 +455,45 @@ function LotLinks({ view, editable }: { view: SpecimenView; editable: boolean })
             e.preventDefault()
             const id = parseTagId(typed)
             if (!id) return setError('Not a valid tag number.')
-            try {
-              void setParentLot(view.tagId, id)
-              setTyped('')
-              setError(null)
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err))
-            }
+            setParentLot(view.tagId, id).then(
+              () => {
+                setTyped('')
+                setError(null)
+              },
+              (err) => setError(err instanceof Error ? err.message : String(err)),
+            )
           }}
         >
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Mixed lot's tag, if any" autoCapitalize="characters" className="flex-1 rounded bg-slate-800 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-600" />
-          <button className="rounded bg-slate-700 px-3 py-2">Set</button>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Source lot's tag, if any" autoCapitalize="characters" className="flex-1 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-500" />
+          <button className="rounded bg-slate-200 px-3 py-2">Set</button>
         </form>
       )}
-      {error && <p className="text-red-400">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
     </section>
   )
 }
 
 function CaptureRow({ r, userId }: { r: LocalRecord; userId: string | undefined }) {
   return (
-    <li className="flex flex-col gap-0.5 border-t border-slate-800 py-2 first:border-0">
+    <li className="flex flex-col gap-0.5 border-t border-slate-200 py-2 first:border-0">
       <span>
         {new Date(r.capturedAt).toLocaleString()}{' '}
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-600">
           · {r.collectorId === userId ? 'you' : 'another collector'} ·{' '}
           <span className="capitalize">{r.status}</span>
         </span>
       </span>
-      <span className="font-mono text-xs text-slate-400">
+      <span className="font-mono text-xs text-slate-600">
         {r.lat.toFixed(6)}, {r.lng.toFixed(6)}{' '}
         {r.gpsAccuracyM != null ? `±${Math.round(r.gpsAccuracyM)} m` : ''}
         {r.locationAdjusted && ' (pin adjusted by hand)'}
       </span>
       {r.species && (
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-slate-600">
           Identified as <i>{r.species}</i>
         </span>
       )}
-      {r.notes && <span className="text-xs text-slate-300">{r.notes}</span>}
+      {r.notes && <span className="text-xs text-slate-700">{r.notes}</span>}
     </li>
   )
 }
@@ -479,7 +523,11 @@ export default function SpecimenPage() {
     const view = specimenView(captures, await db.specimens.get(tagId))
     const photos = await db.photos.where('recordId').anyOf(captures.map((r) => r.id)).toArray()
     const subsamples = await db.subsamples.where('parentTagId').equals(tagId).sortBy('collectedAt')
-    const history = locationHistory(captures, await db.scans.where('tagId').equals(tagId).toArray())
+    // A specimen sorted out of a lot was collected with the lot; its own first
+    // capture is when it was sorted.
+    const history = locationHistory(captures, await db.scans.where('tagId').equals(tagId).toArray()).map((h) =>
+      view.parentTagId && h.kind === 'collected' ? { ...h, kind: 'capture' as const } : h,
+    )
     const origin = await collectingOrigin(view)
     return { view, origin, photos, subsamples, history }
   }, [tagId])
@@ -488,8 +536,8 @@ export default function SpecimenPage() {
   if (!data) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-3">
-        <p className="text-slate-400">Specimen not found on this device.</p>
-        <Link to="/" className="text-emerald-400 underline">
+        <p className="text-slate-600">Specimen not found on this device.</p>
+        <Link to="/" className="text-teal-700 underline">
           Home
         </Link>
       </div>
@@ -503,19 +551,19 @@ export default function SpecimenPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
       <header className="flex items-center justify-between">
-        <Link to="/" className="text-sm text-slate-400 underline">
+        <Link to="/" className="text-sm text-slate-600 underline">
           ← Home
         </Link>
         <span className="font-mono text-lg font-bold">{formatTagId(view.tagId)}</span>
       </header>
 
       {failed.map((r) => (
-        <div key={r.id} className="rounded-lg bg-red-900/50 p-4 text-sm">
-          <p className="font-semibold text-red-300">Upload failed</p>
-          <p className="mt-1 text-red-200">{r.lastError}</p>
+        <div key={r.id} className="rounded-lg bg-red-100 p-4 text-sm">
+          <p className="font-semibold text-red-700">Upload failed</p>
+          <p className="mt-1 text-red-800">{r.lastError}</p>
           <button
             onClick={() => void syncEngine.retryRecord(r.id).then(kick)}
-            className="mt-3 rounded bg-red-700 px-3 py-1.5 font-semibold"
+            className="mt-3 rounded bg-red-700 text-white px-3 py-1.5 font-semibold"
           >
             Retry upload
           </button>
@@ -529,25 +577,18 @@ export default function SpecimenPage() {
       {view.reuseSuspects.length > 0 && <TagReuse view={view} />}
       {view.disagreement && <Disagreement view={view} userId={userId} />}
 
+      <KindField view={view} editable={editable} />
       {view.kind === 'mixed_lot' ? (
         <CompositionEditor view={view} editable={editable} />
       ) : (
         <>
           <SpeciesField view={view} userId={userId} />
-          {editable ? (
+          {view.kind === 'individual' ? null : editable ? (
             <CountField view={view} />
           ) : (
-            <p className="rounded-lg bg-slate-900 p-4 text-sm">Individuals: {view.individualCount}</p>
+            <p className="rounded-lg bg-sky-50 p-4 text-sm">Individuals: {view.individualCount}</p>
           )}
         </>
-      )}
-      {editable && (
-        <button
-          onClick={() => void setKind(view.tagId, view.kind === 'mixed_lot' ? 'specimen' : 'mixed_lot')}
-          className="self-start text-xs text-slate-400 underline"
-        >
-          {view.kind === 'mixed_lot' ? 'This is a single species, not a mixed lot' : 'This tag is on a mixed lot (several species)'}
-        </button>
       )}
 
       <div className="grid grid-cols-2 gap-2">
@@ -567,14 +608,14 @@ export default function SpecimenPage() {
             className="h-64 overflow-hidden rounded-lg"
           />
           {origin.tagId !== view.tagId && (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-600">
               Collected {new Date(origin.first.capturedAt).toLocaleDateString()} with lot{' '}
               <span className="font-mono">{formatTagId(origin.tagId)}</span>. The map shows where the lot was collected.
             </p>
           )}
         </>
       ) : (
-        <p className="rounded-lg bg-amber-950/40 p-3 text-sm text-amber-200">
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Collecting place unknown:{' '}
           {origin.reason === 'loop' ? 'the source lots form a loop at' : 'this device has no record of source lot'}{' '}
           <span className="font-mono">{formatTagId(origin.tagId)}</span>.
@@ -582,7 +623,7 @@ export default function SpecimenPage() {
       )}
 
       {editable && (
-        <Link to={`/s/${view.tagId}?photos=1`} className="rounded-lg bg-slate-800 px-4 py-3 text-center text-sm font-semibold">
+        <Link to={`/s/${view.tagId}?photos=1`} className="rounded-lg bg-white ring-1 ring-inset ring-slate-300 px-4 py-3 text-center text-sm font-semibold">
           Add photos
         </Link>
       )}
@@ -597,31 +638,31 @@ export default function SpecimenPage() {
 
       <CustodyPanel tagId={view.tagId} custody={view.custody} userId={userId} />
 
-      <section className="rounded-lg bg-slate-900 p-4 text-sm">
+      <section className="rounded-lg bg-sky-50 p-4 text-sm">
         <h2 className="mb-1 font-semibold">
-          Subsamples <span className="text-xs font-normal text-slate-500">({subsamples.length})</span>
+          Subsamples <span className="text-xs font-normal text-slate-600">({subsamples.length})</span>
         </h2>
         <ul>
           {subsamples.map((s) => (
-            <li key={s.tagId} className="flex items-center justify-between border-t border-slate-800 py-2 first:border-0">
-              <Link to={`/subsample/${s.tagId}`} className="font-mono text-emerald-400 underline">
+            <li key={s.tagId} className="flex items-center justify-between border-t border-slate-200 py-2 first:border-0">
+              <Link to={`/subsample/${s.tagId}`} className="font-mono text-teal-700 underline">
                 {formatTagId(s.tagId)}
               </Link>
-              <span className="text-slate-400">
+              <span className="text-slate-600">
                 {describeSubsample(s)}
                 {s.status !== 'synced' && ' · not uploaded'}
               </span>
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-600">
           To add one, scan an unused tag (e.g. on a 2 mL tube) and choose Subsample.
         </p>
       </section>
 
-      <section className="rounded-lg bg-slate-900 p-4 text-sm">
+      <section className="rounded-lg bg-sky-50 p-4 text-sm">
         <h2 className="mb-1 font-semibold">
-          Captures <span className="text-xs font-normal text-slate-500">({view.captures.length})</span>
+          Captures <span className="text-xs font-normal text-slate-600">({view.captures.length})</span>
         </h2>
         <ul>
           {view.captures.map((r) => (

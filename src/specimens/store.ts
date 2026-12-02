@@ -6,8 +6,10 @@
  * Local edits are marked dirty and pushed by `pushSpecimens`; an edit made
  * before the tag's first capture has uploaded waits for the next pass.
  */
-import { db as defaultDb, type Custody, type LocalRecord, type LocalSpecimen, type LotPart, type SpeciMapDB, type Taxon } from '../db/schema'
+import { db as defaultDb, type Custody, type LocalRecord, type LocalSpecimen, type LotPart, type SpecimenKind, type SpeciMapDB, type Taxon } from '../db/schema'
 import { serverEdit, setSpecies } from '../db/drafts'
+import { formatTagId } from '../lib/tagid'
+import { specimenKind } from './view'
 
 function blank(tagId: string): LocalSpecimen {
   return { tagId, individualCount: 1, confirmedCaptureIds: [], dirty: 0 }
@@ -26,12 +28,29 @@ async function editSpecimen(
 
 export function setIndividualCount(tagId: string, count: number, db: SpeciMapDB = defaultDb) {
   const n = Math.max(1, Math.floor(count) || 1)
-  return editSpecimen(db, tagId, () => ({ individualCount: n }))
+  // More than one fish is a lot.
+  return editSpecimen(db, tagId, (s) => ({
+    individualCount: n,
+    ...(n > 1 && specimenKind(s) === 'individual' ? { kind: 'sorted_lot' as const } : {}),
+  }))
 }
 
-/** Make the tag a mixed lot (a jar of several species), or a plain specimen. */
-export function setKind(tagId: string, kind: 'specimen' | 'mixed_lot', db: SpeciMapDB = defaultDb) {
-  return editSpecimen(db, tagId, () => ({ kind }))
+/** Set the tag's rank. A lot of several fish can't be called one individual. */
+export async function setKind(tagId: string, kind: SpecimenKind, db: SpeciMapDB = defaultDb) {
+  await db.transaction('rw', db.specimens, async () => {
+    if (kind === 'individual') {
+      const s = await db.specimens.get(tagId)
+      const count = s?.individualCount ?? 1
+      if (count > 1) {
+        const how = specimenKind(s) === 'mixed_lot' ? 'Make it a sorted lot and set the count to 1 first.' : 'Set the count to 1 first.'
+        throw new Error(`This lot has ${count} individuals. ${how}`)
+      }
+      if (await db.specimens.filter((s) => s.parentTagId === tagId).count()) {
+        throw new Error('Other specimens were sorted out of this lot, so it cannot be an individual.')
+      }
+    }
+    await editSpecimen(db, tagId, () => ({ kind }))
+  })
 }
 
 /** A mixed lot's contents; the individual count becomes their total. */
@@ -43,10 +62,34 @@ export function setComposition(tagId: string, parts: LotPart[], db: SpeciMapDB =
   return editSpecimen(db, tagId, () => ({ composition: clean, individualCount: Math.max(1, total) }))
 }
 
-/** Record the mixed lot this specimen was sorted out of (null to clear). */
-export function setParentLot(tagId: string, parentTagId: string | null, db: SpeciMapDB = defaultDb) {
+/**
+ * Record the lot this was sorted out of (null to clear). A lot that isn't on
+ * this device is accepted: it may be on someone else's phone for now.
+ */
+export async function setParentLot(tagId: string, parentTagId: string | null, db: SpeciMapDB = defaultDb) {
   if (parentTagId === tagId) throw new Error('A lot cannot be sorted out of itself')
-  return editSpecimen(db, tagId, () => ({ parentTagId }))
+  await db.transaction('rw', db.specimens, db.records, db.subsamples, db.events, db.boxes, async () => {
+    if (parentTagId) {
+      const name = formatTagId(parentTagId)
+      if (await db.subsamples.get(parentTagId)) throw new Error(`${name} is a subsample, not a lot`)
+      if (await db.events.get(parentTagId)) throw new Error(`${name} is a collecting event, not a lot`)
+      if (await db.boxes.get(parentTagId)) throw new Error(`${name} is a storage container, not a lot`)
+      const parent = await db.specimens.get(parentTagId)
+      const known = parent || (await db.records.where('tagId').equals(parentTagId).filter((r) => r.status !== 'draft').count())
+      if (known && specimenKind(parent) === 'individual') {
+        throw new Error(`${name} is recorded as an individual. If it is a lot, change that on its page first.`)
+      }
+      if (parent && specimenKind(parent) === 'sorted_lot' && specimenKind(await db.specimens.get(tagId)) === 'mixed_lot') {
+        throw new Error(`${name} is a lot of one species, so a mixed lot cannot come from it`)
+      }
+      const seen = new Set<string>()
+      for (let up: string | null | undefined = parentTagId; up && !seen.has(up); up = (await db.specimens.get(up))?.parentTagId) {
+        if (up === tagId) throw new Error(`${name} was itself sorted out of this lot`)
+        seen.add(up)
+      }
+    }
+    await editSpecimen(db, tagId, () => ({ parentTagId }))
+  })
 }
 
 /** The collector reviewed these captures: same specimen, not a reused tag. */
@@ -93,7 +136,7 @@ export interface RemoteMaterialEntity {
   tag_id: string
   individual_count: number
   confirmed_capture_ids: string[] | null
-  kind?: 'specimen' | 'mixed_lot'
+  kind?: SpecimenKind | 'specimen'
   composition?: { name: string; taxon_id?: number | null; taxon_name?: string | null; taxon_rank?: string | null; count: number }[] | null
   parent_tag_id?: string | null
   catalog_number?: string | null
@@ -136,7 +179,7 @@ export function fromRemoteEntity(r: RemoteMaterialEntity): LocalSpecimen {
     tagId: r.tag_id,
     individualCount: r.individual_count,
     confirmedCaptureIds: r.confirmed_capture_ids ?? [],
-    kind: r.kind ?? 'specimen',
+    kind: specimenKind({ kind: r.kind, individualCount: r.individual_count }),
     composition: (r.composition ?? []).map((p) => ({
       name: p.name,
       count: p.count,

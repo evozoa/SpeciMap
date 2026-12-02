@@ -11,7 +11,7 @@
  *   - a capture far in time or space from the first is flagged as possible
  *     tag reuse (one tag on two fish) until someone reviews it.
  */
-import type { Custody, LocalRecord, LocalSpecimen, LotPart, SyncStatus, Taxon } from '../db/schema'
+import type { Custody, LocalRecord, LocalSpecimen, LotPart, SpecimenKind, SyncStatus, Taxon } from '../db/schema'
 
 /** Captures further apart than this are unlikely to be the same fish. */
 export const REUSE_HOURS = 12
@@ -31,10 +31,10 @@ export interface SpecimenView {
   /** Captures that may be a different fish carrying the same tag. */
   reuseSuspects: LocalRecord[]
   individualCount: number
-  /** 'mixed_lot': a jar of several species, listed in `composition`. */
-  kind: 'specimen' | 'mixed_lot'
+  /** Its rank. A mixed lot's species are listed in `composition`. */
+  kind: SpecimenKind
   composition: LotPart[]
-  /** The mixed lot this was sorted out of. */
+  /** The lot this was sorted out of. */
   parentTagId: string | null
   /** Server-managed custody; undefined until the specimen has uploaded. */
   custody: Custody | undefined
@@ -42,6 +42,18 @@ export interface SpecimenView {
   status: SyncStatus
   /** Latest capture time, for sorting lists. */
   latestAt: string
+}
+
+export const KIND_NAMES: Record<SpecimenKind, string> = {
+  individual: 'Individual',
+  sorted_lot: 'Sorted lot',
+  mixed_lot: 'Mixed lot',
+}
+
+/** A specimen's rank; rows from older versions are ranked by their count. */
+export function specimenKind(s?: Pick<LocalSpecimen, 'kind' | 'individualCount'>): SpecimenKind {
+  if (s?.kind && s.kind !== 'specimen') return s.kind
+  return (s?.individualCount ?? 1) > 1 ? 'sorted_lot' : 'individual'
 }
 
 export function distanceMetres(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -96,7 +108,7 @@ export function specimenView(captures: LocalRecord[], specimen?: LocalSpecimen):
       .slice(1)
       .filter((r) => !confirmed.has(r.id) && !plausiblySame(first, r)),
     individualCount: specimen?.individualCount ?? 1,
-    kind: specimen?.kind ?? 'specimen',
+    kind: specimenKind(specimen),
     composition: specimen?.composition ?? [],
     parentTagId: specimen?.parentTagId ?? null,
     custody: specimen?.custody,

@@ -76,7 +76,7 @@ export default function LocationPicker({
           <Circle
             center={[value.lat, value.lng]}
             radius={accuracyM}
-            pathOptions={{ color: '#10b981', weight: 1, fillOpacity: 0.1 }}
+            pathOptions={{ color: '#0f766e', weight: 1, fillOpacity: 0.1 }}
           />
         )}
         <Marker

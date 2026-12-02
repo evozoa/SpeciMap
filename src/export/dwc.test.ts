@@ -265,7 +265,7 @@ describe('mixed lots and custody', () => {
   it('links a sorted lot to its mixed lot', () => {
     const sorted = specimenView([rec({ tagId: 'EAANEGW67' })], { ...lot, tagId: 'EAANEGW67', kind: 'specimen', composition: [], parentTagId: '7Q4MK2XRC', custody: undefined })
     const [row] = occurrenceRows({ specimen: sorted, photos: [] }, prefs, CST)
-    expect(row.associatedOccurrences).toBe('sorted from mixed lot: https://specimap.org/specimen/7Q4MK2XRC#1')
+    expect(row.materialEntityRemarks).toBe('Sorted lot; sorted from lot SpeciMap:7Q4MK2XRC')
     expect(row.catalogNumber).toBe('')
   })
 })

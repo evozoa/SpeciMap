@@ -33,10 +33,10 @@ function Incoming({ t, onChange }: { t: Transfer; onChange: () => void }) {
     }
   }
   return (
-    <li className="flex flex-col gap-2 rounded-lg bg-slate-900 p-4">
+    <li className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4">
       <p>
         <span className="font-mono font-bold">{formatTagId(t.tag_id)}</span> from {t.from_label} to {t.to_label}
-        <span className="block text-xs text-slate-400">
+        <span className="block text-xs text-slate-600">
           {t.purpose} · sent {new Date(t.created_at).toLocaleString()}
           {t.note && ` · ${t.note}`}
         </span>
@@ -45,14 +45,14 @@ function Incoming({ t, onChange }: { t: Transfer; onChange: () => void }) {
         value={catalog}
         onChange={(e) => setCatalog(e.target.value)}
         placeholder="Catalog number (optional), e.g. AUM 12345"
-        className="rounded bg-slate-800 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-600"
+        className="rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-500"
       />
-      {error && <p className="text-red-400">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
       <div className="flex gap-3">
-        <button disabled={busy} onClick={() => void respond(false)} className="flex-1 rounded bg-slate-700 px-3 py-2 disabled:opacity-50">
+        <button disabled={busy} onClick={() => void respond(false)} className="flex-1 rounded bg-slate-200 px-3 py-2 disabled:opacity-50">
           Decline
         </button>
-        <button disabled={busy} onClick={() => void respond(true)} className="flex-1 rounded bg-emerald-600 px-3 py-2 font-semibold disabled:opacity-50">
+        <button disabled={busy} onClick={() => void respond(true)} className="flex-1 rounded bg-teal-700 text-white px-3 py-2 font-semibold disabled:opacity-50">
           Accept custody
         </button>
       </div>
@@ -86,10 +86,10 @@ function IncomingBatch({ ts, onChange }: { ts: Transfer[]; onChange: () => void 
     setOpen(true)
   }
   return (
-    <li className="flex flex-col gap-2 rounded-lg bg-slate-900 p-4">
+    <li className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4">
       <p>
         <span className="font-semibold">{ts.length} items</span> from {first.from_label} to {first.to_label}
-        <span className="block text-xs text-slate-400">
+        <span className="block text-xs text-slate-600">
           {first.purpose} · sent {new Date(first.created_at).toLocaleString()}
           {first.note && ` · ${first.note}`}
         </span>
@@ -99,9 +99,9 @@ function IncomingBatch({ ts, onChange }: { ts: Transfer[]; onChange: () => void 
           value={start}
           onChange={(e) => setStart(e.target.value)}
           placeholder="First catalog number, e.g. AUM 12345"
-          className="flex-1 rounded bg-slate-800 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-600"
+          className="flex-1 rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 font-mono placeholder:font-sans placeholder:text-slate-500"
         />
-        <button disabled={!start.trim()} onClick={fill} className="rounded bg-slate-700 px-3 py-2 disabled:opacity-50">
+        <button disabled={!start.trim()} onClick={fill} className="rounded bg-slate-200 px-3 py-2 disabled:opacity-50">
           Number all
         </button>
       </div>
@@ -117,18 +117,18 @@ function IncomingBatch({ ts, onChange }: { ts: Transfer[]; onChange: () => void 
                 value={numbers[t.tag_id] ?? ''}
                 onChange={(e) => setNumbers({ ...numbers, [t.tag_id]: e.target.value })}
                 placeholder="Catalog no."
-                className="flex-1 rounded bg-slate-800 px-2 py-1 font-mono placeholder:font-sans placeholder:text-slate-600"
+                className="flex-1 rounded bg-white ring-1 ring-inset ring-slate-300 px-2 py-1 font-mono placeholder:font-sans placeholder:text-slate-500"
               />
             </li>
           ))}
         </ul>
       )}
-      {error && <p className="text-red-400">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
       <div className="flex gap-3">
-        <button disabled={busy} onClick={() => void respond(false)} className="flex-1 rounded bg-slate-700 px-3 py-2 disabled:opacity-50">
+        <button disabled={busy} onClick={() => void respond(false)} className="flex-1 rounded bg-slate-200 px-3 py-2 disabled:opacity-50">
           Decline all
         </button>
-        <button disabled={busy} onClick={() => void respond(true)} className="flex-1 rounded bg-emerald-600 px-3 py-2 font-semibold disabled:opacity-50">
+        <button disabled={busy} onClick={() => void respond(true)} className="flex-1 rounded bg-teal-700 text-white px-3 py-2 font-semibold disabled:opacity-50">
           Accept all {ts.length}
         </button>
       </div>
@@ -162,22 +162,22 @@ export default function TransfersPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4 text-sm">
       <header className="flex items-center justify-between">
-        <Link to="/" className="text-slate-400 underline">
+        <Link to="/" className="text-slate-600 underline">
           ← Home
         </Link>
         <h1 className="text-lg font-bold">Transfers</h1>
       </header>
-      {!session && <p className="text-slate-400">Sign in to see transfers.</p>}
-      {error && <p className="text-red-400">{error}</p>}
+      {!session && <p className="text-slate-600">Sign in to see transfers.</p>}
+      {error && <p className="text-red-700">{error}</p>}
 
       {session && (
-        <Link to="/transfer" className="rounded-lg bg-slate-800 px-4 py-3 text-center font-semibold">
+        <Link to="/transfer" className="rounded-lg bg-white ring-1 ring-inset ring-slate-300 px-4 py-3 text-center font-semibold">
           Transfer several items…
         </Link>
       )}
 
       <h2 className="font-semibold">Waiting for you</h2>
-      {incoming?.length === 0 && <p className="text-slate-400">Nothing to accept.</p>}
+      {incoming?.length === 0 && <p className="text-slate-600">Nothing to accept.</p>}
       <ul className="flex flex-col gap-3">
         {incoming &&
           groupByBatch(incoming).map((ts) =>
@@ -190,14 +190,14 @@ export default function TransfersPage() {
       </ul>
 
       <h2 className="font-semibold">Sent by you</h2>
-      {outgoing.length === 0 && <p className="text-slate-400">None yet. Start one from a specimen or subsample page.</p>}
+      {outgoing.length === 0 && <p className="text-slate-600">None yet. Start one from a specimen or subsample page.</p>}
       <ul className="flex flex-col gap-2">
         {groupByBatch(outgoing).map((ts) => {
           const t = ts[0]
           const waiting = ts.filter((x) => x.status === 'pending').length
           const statuses = [...new Set(ts.map((x) => x.status))].join(', ')
           return (
-            <li key={t.batch_id ?? t.id} className="flex items-center justify-between gap-2 rounded bg-slate-900 px-3 py-2">
+            <li key={t.batch_id ?? t.id} className="flex items-center justify-between gap-2 rounded bg-sky-50 px-3 py-2">
               <span>
                 {ts.length > 1 ? (
                   <span className="font-semibold">{ts.length} items</span>
@@ -205,7 +205,7 @@ export default function TransfersPage() {
                   <span className="font-mono">{formatTagId(t.tag_id)}</span>
                 )}{' '}
                 → {t.to_label}
-                <span className="block text-xs text-slate-400">
+                <span className="block text-xs text-slate-600">
                   {statuses} · {new Date(t.created_at).toLocaleDateString()}
                 </span>
               </span>

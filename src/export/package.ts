@@ -4,7 +4,9 @@
  */
 import { zip, strToU8, type AsyncZippable } from 'fflate'
 import { db, type LocalEventPhoto, type LocalPhoto } from '../db/schema'
+import { lotBalance, sortedFrom } from '../specimens/lots'
 import { collectingOrigin } from '../specimens/origin'
+import { subsampleSource, subsamplesOf } from '../subsamples/store'
 import type { SpecimenView } from '../specimens/view'
 import { formatTagId } from '../lib/tagid'
 import { INAT_API } from '../inat/auth'
@@ -16,6 +18,7 @@ import {
   MULTIMEDIA_COLUMNS,
   LOCATION_CHECK_COLUMNS,
   OCCURRENCE_COLUMNS,
+  RELATIONSHIP_COLUMNS,
   SUBSAMPLE_COLUMNS,
   classificationFrom,
   fieldNotesFileName,
@@ -111,9 +114,22 @@ async function itemsFor(
         }))
       : []
     const evId = eventOf(v)
+    // Lots linked in a loop would each subtract the other and both vanish.
+    const o = origins.get(v.tagId)
+    const looped = o && !o.known && o.reason === 'loop'
+    const balance = v.kind === 'individual' || looped ? undefined : lotBalance(v, await sortedFrom(v.tagId))
+    for (const u of balance?.unmatched ?? []) {
+      warnings.push(
+        `${formatTagId(u.tagId)}: sorted out of lot ${formatTagId(v.tagId)}, but its species isn't on that lot's list, so it may be counted in both.`,
+      )
+    }
+    if (balance?.overdrawn) {
+      warnings.push(`${formatTagId(v.tagId)}: more individuals were sorted out of this lot than it was recorded as holding. Check its count.`)
+    }
     items.push({
       specimen: v,
       origin: origins.get(v.tagId),
+      balance,
       photos,
       classification: v.taxon ? classes.get(v.taxon.id) : undefined,
       partClassifications: v.composition.map((p) => (p.taxon ? classes.get(p.taxon.id) : undefined)),
@@ -134,7 +150,11 @@ occurrence.csv   One row per specimen (Darwin Core terms), with the terms of
                  its collecting event (dwc:Event).
 multimedia.csv   One row per specimen photo, linked by occurrenceID.
 subsamples.csv   One row per subsample (e.g. a fin clip in a 2 mL tube),
-                 linked to its specimen by materialEntityID and occurrenceID.
+                 linked to its specimen by materialEntityID and occurrenceID
+                 (blank for a subsample of a lot with no single occurrence).
+relationships.csv  What each item came from (dwc:ResourceRelationship):
+                 "sorted from" a lot, or "subsample of" a specimen, lot or
+                 other subsample.
 storage.csv      Where each specimen and subsample is kept: its container
                  (SpeciMap tag), position, and the full path (box, rack,
                  shelf).
@@ -157,12 +177,15 @@ Identifiers
                      custody in SpeciMap (blank until then).
   Mixed lots         One tag on a jar of several species: one row per
                      species, occurrenceID <specimen URL>#<n>, sharing the
-                     lot's materialEntityID. Lots sorted out of a mixed lot
-                     name it in associatedOccurrences.
+                     lot's materialEntityID.
 
 Notes
   basisOfRecord is ${prefs.basisOfRecord}${prefs.basisOfRecord === 'HumanObservation' ? ' (photo voucher; preparations = photograph)' : ''}.
-  individualCount is >1 when one vial tag is on a lot.
+  materialEntityRemarks gives the rank: mixed lot (several species), sorted
+  lot (several of one species) or individual; and the lot it came from.
+  individualCount of a lot is what is left in it: specimens sorted out under
+  their own tags have their own rows and are not counted twice. A lot that
+  was sorted out completely has no occurrence row (see relationships.csv).
   Coordinates are WGS84 from the phone GPS at the specimen's first capture;
   coordinateUncertaintyInMeters is the GPS accuracy reported by the phone.
   Specimens sorted out of a lot have the lot's collecting date, place and
@@ -199,14 +222,37 @@ export async function buildPackage(
     }
   }
 
-  const subsamples = (await db.subsamples.where('parentTagId').anyOf(specimens.map((v) => v.tagId)).toArray()).sort(
+  const subsamples = (await subsamplesOf(specimens.map((v) => v.tagId))).sort(
     (a, b) => a.parentTagId.localeCompare(b.parentTagId) || a.collectedAt.localeCompare(b.collectedAt),
   )
+  // A subsample names its source's occurrence when there is exactly one.
+  const single = new Map(
+    items.map((it) => {
+      const rows = occurrenceRows(it, prefs)
+      return [it.specimen.tagId, rows.length === 1 ? rows[0].occurrenceID : ''] as const
+    }),
+  )
+  const subsampleRows = await Promise.all(
+    subsamples.map(async (s) => {
+      const tagId = await subsampleSource(s.tagId)
+      return subsampleExportRow(s, prefs, { tagId, occurrenceID: single.get(tagId) ?? '' })
+    }),
+  )
+  const link = (from: string, how: string, to: string) => ({
+    resourceID: `SpeciMap:${from}`,
+    relationshipOfResource: how,
+    relatedResourceID: `SpeciMap:${to}`,
+  })
+  const links = [
+    ...specimens.flatMap((v) => (v.parentTagId ? [link(v.tagId, 'sorted from', v.parentTagId)] : [])),
+    ...subsamples.map((s) => link(s.tagId, 'subsample of', s.parentTagId)),
+  ]
   const files: AsyncZippable = {
     'occurrence.csv': strToU8(BOM + occurrence),
     'multimedia.csv': strToU8(BOM + multimedia),
-    'subsamples.csv': strToU8(BOM + toCsv(SUBSAMPLE_COLUMNS, subsamples.map((s) => subsampleExportRow(s, prefs)))),
+    'subsamples.csv': strToU8(BOM + toCsv(SUBSAMPLE_COLUMNS, subsampleRows)),
   }
+  if (links.length) files['relationships.csv'] = strToU8(BOM + toCsv(RELATIONSHIP_COLUMNS, links))
   const checkedTags = [...specimens.map((v) => v.tagId), ...subsamples.map((s) => s.tagId)]
   const checks = (await db.scans.where('tagId').anyOf(checkedTags).toArray())
     .filter((s) => !s.deleted)

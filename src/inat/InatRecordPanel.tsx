@@ -19,42 +19,42 @@ export default function InatRecordPanel({ record }: { record: LocalRecord }) {
   }
 
   return (
-    <div className="rounded-lg bg-slate-900 p-4 text-sm">
-      <h2 className="text-slate-500">iNaturalist</h2>
+    <div className="rounded-lg bg-sky-50 p-4 text-sm">
+      <h2 className="text-slate-600">iNaturalist</h2>
       {!share && account && (
         <>
           <button
             onClick={request}
-            className="mt-2 rounded bg-emerald-600 px-3 py-1.5 font-semibold"
+            className="mt-2 rounded bg-teal-700 text-white px-3 py-1.5 font-semibold"
           >
             Share to iNaturalist
           </button>
-          <p className="mt-2 text-xs text-slate-500">{GEOPRIVACY_LABEL[prefs.geoprivacy]}</p>
+          <p className="mt-2 text-xs text-slate-600">{GEOPRIVACY_LABEL[prefs.geoprivacy]}</p>
         </>
       )}
       {!share && account === null && (
-        <p className="mt-1 text-slate-400">
+        <p className="mt-1 text-slate-600">
           Not shared.{' '}
-          <Link to="/settings" className="text-emerald-400 underline">
+          <Link to="/settings" className="text-teal-700 underline">
             Connect iNaturalist
           </Link>{' '}
           to share it.
         </p>
       )}
       {share && (share.status === 'queued' || share.status === 'sharing') && (
-        <p className="mt-1 text-amber-300">
+        <p className="mt-1 text-amber-800">
           {share.status === 'sharing' ? 'Sharing…' : 'Waiting to share (sends when online).'}
           {share.lastError && (
-            <span className="block text-xs text-slate-500">Last try: {share.lastError}</span>
+            <span className="block text-xs text-slate-600">Last try: {share.lastError}</span>
           )}
         </p>
       )}
       {share?.status === 'error' && (
         <div className="mt-1">
-          <p className="text-red-300">Sharing failed: {share.lastError}</p>
+          <p className="text-red-700">Sharing failed: {share.lastError}</p>
           <button
             onClick={request}
-            className="mt-2 rounded bg-red-700 px-3 py-1.5 font-semibold"
+            className="mt-2 rounded bg-red-700 text-white px-3 py-1.5 font-semibold"
           >
             Try again
           </button>
@@ -65,7 +65,7 @@ export default function InatRecordPanel({ record }: { record: LocalRecord }) {
           href={`${INAT_WEB}/observations/${share.observationId}`}
           target="_blank"
           rel="noreferrer"
-          className="mt-1 inline-block text-emerald-400 underline"
+          className="mt-1 inline-block text-teal-700 underline"
         >
           View observation {share.observationId} on iNaturalist ↗
         </a>

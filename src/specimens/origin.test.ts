@@ -46,6 +46,7 @@ describe('collecting origin', () => {
   it('follows mixed lot > sorted lot > individual to the field collection', async () => {
     await db.records.bulkAdd([capture('LOT', FIELD), capture('SORTED', LAB), capture('FISH', LAB)])
     await setKind('LOT', 'mixed_lot')
+    await setKind('SORTED', 'sorted_lot')
     await setParentLot('SORTED', 'LOT')
     await setParentLot('FISH', 'SORTED')
     const { row, warnings } = await exportRow('FISH')
@@ -65,6 +66,7 @@ describe('collecting origin', () => {
 
   it('does not use the event active while sorting when the lot had none', async () => {
     await db.records.bulkAdd([capture('LOT', { ...FIELD, eventId: undefined }), capture('FISH', LAB)])
+    await setKind('LOT', 'mixed_lot')
     await setParentLot('FISH', 'LOT')
     expect((await exportRow('FISH')).row).toMatchObject({ day: '1', eventID: '', locality: '' })
   })
@@ -72,8 +74,9 @@ describe('collecting origin', () => {
   it('exports blanks and a warning, not the lab, when the lot is missing or links loop', async () => {
     await db.records.bulkAdd([capture('FISH', LAB), capture('A', LAB), capture('B', LAB)])
     await setParentLot('FISH', 'GONE')
-    await setParentLot('A', 'B')
-    await setParentLot('B', 'A')
+    // Two phones can link in opposite directions while offline.
+    const row = { individualCount: 1, confirmedCaptureIds: [], kind: 'mixed_lot' as const, dirty: 0 as const }
+    await db.specimens.bulkPut([{ ...row, tagId: 'A', parentTagId: 'B' }, { ...row, tagId: 'B', parentTagId: 'A' }])
     for (const [tag, why] of [['FISH', /not on this device/], ['A', /loop/]] as const) {
       const { row, warnings } = await exportRow(tag)
       expect(row).toMatchObject({ decimalLatitude: '', decimalLongitude: '', geodeticDatum: '', eventDate: '', year: '', eventID: '' })
@@ -102,6 +105,7 @@ describe('iNaturalist sharing of a sorted fish', () => {
 
   it('uses the place and date the lot was collected', async () => {
     await db.records.bulkAdd([capture('LOT', FIELD), capture('FISH', { ...LAB, inat })])
+    await setKind('LOT', 'mixed_lot')
     await setParentLot('FISH', 'LOT')
     const { created, run } = runner()
     await run.kick()

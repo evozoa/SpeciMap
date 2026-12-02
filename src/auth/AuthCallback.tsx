@@ -17,7 +17,7 @@ export default function AuthCallback() {
   }, [session, loading, navigate])
 
   return (
-    <div className="flex min-h-full items-center justify-center text-slate-400">
+    <div className="flex min-h-full items-center justify-center text-slate-600">
       Signing you in…
     </div>
   )

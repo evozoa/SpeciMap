@@ -5,7 +5,7 @@
  * keeps a copy of the user's collections to decide which controls to show;
  * the server has the final say.
  */
-import { db, type Custody, type Visibility } from '../db/schema'
+import { db, type Custody, type SpecimenKind, type Visibility } from '../db/schema'
 import { supabase } from '../lib/supabase'
 
 export type Role = 'curator' | 'staff' | 'viewer'
@@ -261,7 +261,7 @@ export async function tagUnclaimed(tagId: string): Promise<boolean> {
 // ---- Public view -----------------------------------------------------------
 
 export interface PublicInfo {
-  rank: 'specimen' | 'mixed_lot' | 'subsample'
+  rank: SpecimenKind | 'specimen' | 'subsample'
   species?: string | null
   composition?: { name: string; count: number }[]
   individualCount?: number

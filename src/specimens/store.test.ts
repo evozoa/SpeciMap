@@ -1,3 +1,5 @@
+import { capture } from '../test/fixtures'
+import { specimenKind } from './view'
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
 import { SpeciMapDB, type LocalRecord } from '../db/schema'
@@ -48,6 +50,7 @@ describe('specimen edits', () => {
     expect(await db.specimens.get('T1')).toEqual({
       tagId: 'T1',
       individualCount: 12,
+      kind: 'sorted_lot',
       confirmedCaptureIds: ['a', 'b', 'c'],
       dirty: 1,
     })
@@ -107,7 +110,7 @@ describe('specimen sync', () => {
       tagId: 'OTHER',
       individualCount: 4,
       confirmedCaptureIds: ['x'],
-      kind: 'specimen',
+      kind: 'sorted_lot',
       composition: [],
       parentTagId: null,
       custody: undefined,
@@ -150,6 +153,35 @@ describe('specimen sync', () => {
     expect(await db.specimens.get('LOT')).toMatchObject({ kind: 'mixed_lot', individualCount: 15, dirty: 1, composition: [{ name: 'Notropis texanus', count: 12 }, { name: 'Lepomis', count: 3 }] })
     await setParentLot('SORTED', 'LOT', db)
     expect((await db.specimens.get('SORTED'))?.parentTagId).toBe('LOT')
-    expect(() => setParentLot('LOT', 'LOT', db)).toThrow(/itself/)
+    await expect(setParentLot('LOT', 'LOT', db)).rejects.toThrow(/itself/)
+  })
+
+  it('links only to lots, never in a loop', async () => {
+    const db = fresh()
+    await db.records.bulkAdd([capture('FISH'), capture('MIXED'), capture('SORTED')])
+    await setKind('MIXED', 'mixed_lot', db)
+    await setKind('SORTED', 'sorted_lot', db)
+    await setParentLot('SORTED', 'MIXED', db)
+    await setParentLot('FISH', 'SORTED', db)
+    await expect(setParentLot('SORTED', 'FISH', db)).rejects.toThrow(/recorded as an individual/)
+    await expect(setParentLot('MIXED', 'SORTED', db)).rejects.toThrow(/one species/)
+    await setKind('SORTED', 'mixed_lot', db)
+    await expect(setParentLot('MIXED', 'SORTED', db)).rejects.toThrow(/itself sorted out of this lot/)
+    await setParentLot('FISH', 'NOTHERE', db) // a lot on someone else's phone
+    expect((await db.specimens.get('FISH'))?.parentTagId).toBe('NOTHERE')
+  })
+
+  it('keeps rank and count consistent', async () => {
+    const db = fresh()
+    await setIndividualCount('T', 4, db)
+    expect(specimenKind(await db.specimens.get('T'))).toBe('sorted_lot')
+    await expect(setKind('T', 'individual', db)).rejects.toThrow(/has 4 individuals/)
+    await setIndividualCount('T', 1, db)
+    expect(specimenKind(await db.specimens.get('T'))).toBe('sorted_lot') // a lot can be down to one
+    await setParentLot('CHILD', 'T', db)
+    await expect(setKind('T', 'individual', db)).rejects.toThrow(/sorted out of this lot/)
+    // Rows saved by older versions.
+    expect(specimenKind({ kind: 'specimen', individualCount: 1 })).toBe('individual')
+    expect(specimenKind({ kind: 'specimen', individualCount: 3 })).toBe('sorted_lot')
   })
 })

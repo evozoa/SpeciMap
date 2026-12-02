@@ -39,27 +39,27 @@ export default function InatSettings() {
   const prefs = useInatPrefs()
 
   return (
-    <section className="rounded-lg bg-slate-900 p-4 text-sm">
+    <section className="rounded-lg bg-sky-50 p-4 text-sm">
       <h2 className="font-semibold">iNaturalist (optional)</h2>
-      <p className="mt-1 text-slate-400">
+      <p className="mt-1 text-slate-600">
         Share records to iNaturalist as observations, with species, photos, time and
         location. SpeciMap stays the master copy; sharing is per record.
       </p>
       {!inatConfigured() ? (
-        <p className="mt-2 text-amber-400">Not set up on this SpeciMap server yet.</p>
+        <p className="mt-2 text-amber-800">Not set up on this SpeciMap server yet.</p>
       ) : account ? (
         <>
-          <p className="mt-3 text-slate-300">
+          <p className="mt-3 text-slate-700">
             Connected{account.login ? ` as ${account.login}` : ''}.
           </p>
-          <label className="mt-3 block text-slate-500" htmlFor="inat-geo">
+          <label className="mt-3 block text-slate-600" htmlFor="inat-geo">
             Location shown on iNaturalist
           </label>
           <select
             id="inat-geo"
             value={prefs.geoprivacy}
             onChange={(e) => void setInatPrefs({ geoprivacy: e.target.value as InatGeoprivacy })}
-            className="mt-1 w-full rounded bg-slate-800 px-3 py-2"
+            className="mt-1 w-full rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2"
           >
             {(Object.keys(GEOPRIVACY_LABEL) as InatGeoprivacy[]).map((g) => (
               <option key={g} value={g}>
@@ -69,7 +69,7 @@ export default function InatSettings() {
           </select>
           <button
             onClick={() => void disconnectInat()}
-            className="mt-3 rounded bg-slate-700 px-3 py-1.5 font-semibold"
+            className="mt-3 rounded bg-slate-200 px-3 py-1.5 font-semibold"
           >
             Disconnect
           </button>
@@ -78,7 +78,7 @@ export default function InatSettings() {
         <button
           onClick={() => void startInatConnect()}
           disabled={!navigator.onLine}
-          className="mt-3 rounded bg-emerald-600 px-3 py-1.5 font-semibold disabled:opacity-50"
+          className="mt-3 rounded bg-teal-700 text-white px-3 py-1.5 font-semibold disabled:opacity-50"
         >
           Connect iNaturalist
         </button>
