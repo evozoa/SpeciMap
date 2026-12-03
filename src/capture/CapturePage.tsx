@@ -54,7 +54,9 @@ export default function CapturePage() {
   const [savedStatus, setSavedStatus] = useState<'synced' | 'queued' | null>(null)
   const capturedAtRef = useRef<string | null>(null)
 
-  const geo = useGeoWatch(step === 'camera' || step === 'confirm-tag' || step === 'confirm-blurry')
+  // Until it is saved: a quick user reaches the last page before a cold GPS
+  // has its first fix, and can't save without one.
+  const geo = useGeoWatch(step !== 'saved')
 
   // One capture per tag per collector: if this collector already recorded
   // it, this capture adds photos and notes to the earliest such capture --
@@ -80,6 +82,11 @@ export default function CapturePage() {
   }, [], null)
   const team = useTeam(outing?.id, userId)
   const hereNow = geo.fix ? { lat: geo.fix.lat, lng: geo.fix.lng } : null
+  // Where the map opens while there is no GPS position.
+  const lastPlace = useLiveQuery(async () => {
+    const r = await db.records.orderBy('capturedAt').filter((r) => r.status !== 'draft').last()
+    return r ? { lat: r.lat, lng: r.lng } : null
+  }, [], null)
   const farFromPrevious =
     !!previousCapture &&
     (Date.now() - Date.parse(previousCapture.capturedAt) > REUSE_HOURS * 3_600_000 ||
@@ -436,29 +443,30 @@ export default function CapturePage() {
       {step === 'location' && !existingRecord && (
         <div className="flex flex-1 flex-col">
           {(() => {
-            const value = location ??
-              (geo.fix
-                ? { lat: geo.fix.lat, lng: geo.fix.lng }
-                : { lat: 0, lng: 0 })
+            const value = location ?? hereNow
             return (
               <>
                 <LocationPicker
                   value={value}
+                  start={lastPlace}
+                  gps={location ? null : hereNow}
                   accuracyM={locationAdjusted ? null : geo.fix?.accuracyM}
                   onChange={(next) => {
                     setLocation(next)
                     setLocationAdjusted(true)
                   }}
-                  className="min-h-0 flex-1"
+                  className="min-h-56 flex-1"
                 />
                 <div className="flex flex-col gap-3 p-4">
                   <p className="text-center text-sm text-slate-600">
                     {geo.fix
                       ? `GPS ±${Math.round(geo.fix.accuracyM)}m — drag the pin to adjust`
-                      : 'No GPS fix — drag the pin to your location (you can also fix this later)'}
+                      : geo.error
+                        ? 'No GPS fix yet — still trying. Or tap the map where you are.'
+                        : 'Getting your location… Or tap the map where you are.'}
                   </p>
                   <p className="text-center font-mono text-xs text-slate-600">
-                    {value.lat.toFixed(6)}, {value.lng.toFixed(6)}
+                    {value ? `${value.lat.toFixed(6)}, ${value.lng.toFixed(6)}` : 'No location yet'}
                   </p>
                   {mixedLot ? (
                     <p className="text-center text-sm text-slate-600">Mixed lot: list its species on the next page.</p>
@@ -479,8 +487,8 @@ export default function CapturePage() {
                   />
           {inatToggle}
                   <button
-                    onClick={() => void save(value)}
-                    disabled={!geo.fix && !location}
+                    onClick={() => value && void save(value)}
+                    disabled={!value}
                     className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
                   >
                     Save record
