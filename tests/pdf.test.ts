@@ -8,7 +8,7 @@ import { generateTagSheetPdf } from '../src/tags/pdf'
 
 describe('generateTagSheetPdf', () => {
   it('renders a valid PDF with the expected page count (all formats)', async () => {
-    for (const format of ['insert', 'punch', 'insert_2ml'] as const) {
+    for (const format of ['insert', 'punch', 'insert_2ml', 'edna'] as const) {
       const ids = Array.from({ length: 30 }, generateTagId)
       const bytes = await generateTagSheetPdf({
         ids,

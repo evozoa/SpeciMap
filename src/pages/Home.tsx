@@ -55,6 +55,9 @@ export default function Home() {
           <Link to="/tags" className="text-teal-700 underline">
             Tag sheets
           </Link>
+ <Link to="/templates" className="text-teal-700 underline">
+            Field note templates
+          </Link>
           <Link to="/export" className="text-teal-700 underline">
             Export
           </Link>

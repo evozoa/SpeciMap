@@ -8,11 +8,12 @@ import { PHOTO_BUCKET, supabase } from '../lib/supabase'
 import type { LocalPhoto, LocalRecord } from '../db/schema'
 import { TerminalSyncError, type SyncTransport } from './engine'
 import type { RemoteSpecimen } from './pull'
-import { compositionRow, type RemoteMaterialEntity, type SpecimenTransport } from '../specimens/store'
+import { compositionRow, identificationRow, type RemoteMaterialEntity, type SpecimenTransport } from '../specimens/store'
 import { specimenKind } from '../specimens/view'
 import { db } from '../db/schema'
 import { eventRow, type EventTransport, type RemoteEvent } from '../events/sync'
 import { isConfirmed } from '../outings/sync'
+import { cacheFormats } from '../tags/rank'
 import { boxRow, placementRow, type BoxTransport, type RemoteBox, type RemotePlacement } from '../boxes/sync'
 import { scanRow, type RemoteScan, type ScanTransport } from '../scans/sync'
 import { subsampleRow, type RemoteSubsample, type SubsampleTransport } from '../subsamples/sync'
@@ -281,6 +282,46 @@ export async function fetchTagFormat(tagId: string): Promise<{ batchId: string |
   return { batchId: data.batch_id, seq: data.seq, format }
 }
 
+/**
+ * Remember which of the user's printed tags are tubes and field sheets, so
+ * they are recognized offline though printed from a computer. Other tags go
+ * straight to the camera and needn't be known.
+ */
+export async function pullPrintedFormats(userId: string): Promise<void> {
+  const { data: batches, error } = await supabase
+    .from('tag_batches')
+    .select('id, format')
+    .eq('created_by', userId)
+    .in('format', ['insert_2ml', 'fieldsheet', 'edna'])
+  if (error) throw new Error(error.message)
+  const done = ((await db.meta.get('printedBatches'))?.value as string[] | undefined) ?? []
+  for (const b of (batches ?? []).filter((b) => !done.includes(b.id))) {
+    let count = 0
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase.from('tags').select('id, seq').eq('batch_id', b.id).order('id').range(from, from + PAGE_SIZE - 1)
+      if (error) throw new Error(error.message)
+      await cacheFormats(data.map((t) => ({ id: t.id, batchId: b.id, seq: t.seq, format: b.format })))
+      count += data.length
+      if (data.length < PAGE_SIZE) break
+    }
+    // Still being printed if it has no tags yet: look again next time.
+    if (count) {
+      done.push(b.id)
+      await db.meta.put({ key: 'printedBatches', value: done })
+    }
+  }
+}
+
+/** Who printed a tag, if known. Printers can always see what is recorded on it. */
+export async function printerOf(tagId: string): Promise<{ id: string; name: string } | null> {
+  const { data } = await supabase.from('tags').select('tag_batches (created_by)').eq('id', tagId).maybeSingle()
+  const batch = data?.tag_batches as unknown as { created_by: string | null } | { created_by: string | null }[] | null
+  const id = (Array.isArray(batch) ? batch[0] : batch)?.created_by
+  if (!id) return null
+  const { data: p } = await supabase.from('profiles').select('display_name').eq('id', id).maybeSingle()
+  return { id, name: p?.display_name?.trim() || 'Another SpeciMap user' }
+}
+
 export const specimenTransport: SpecimenTransport = {
   async update(s) {
     const { data, error } = await supabase
@@ -291,6 +332,9 @@ export const specimenTransport: SpecimenTransport = {
         kind: specimenKind(s),
         composition: compositionRow(s.composition),
         parent_tag_id: s.parentTagId ?? null,
+        // Undefined: this phone never had it, so it mustn't clear it.
+        ...(s.volumeMl !== undefined ? { volume_filtered_ml: s.volumeMl } : {}),
+        ...(s.determination ? { identification: identificationRow(s.determination) } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('tag_id', s.tagId)
@@ -305,7 +349,7 @@ export const specimenTransport: SpecimenTransport = {
       const { data, error } = await supabase
         .from('material_entities')
         .select(
-          'tag_id, individual_count, confirmed_capture_ids, kind, composition, parent_tag_id, catalog_number, custodian_user, custodian_org, visibility, generalize_public',
+          'tag_id, individual_count, confirmed_capture_ids, kind, composition, parent_tag_id, identification, volume_filtered_ml, catalog_number, custodian_user, custodian_org, visibility, generalize_public',
         )
         .order('tag_id')
         .range(from, from + PAGE_SIZE - 1)

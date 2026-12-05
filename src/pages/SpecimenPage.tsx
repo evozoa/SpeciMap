@@ -15,9 +15,11 @@ import { KIND_NAMES, distanceMetres, specimenView, type SpecimenView } from '../
 import {
   confirmSameSpecimen,
   moveCaptureToTag,
-  setIndividualCount,
+  setIndividualCount, setVolume,
   setSpecimenSpecies,
 } from '../specimens/store'
+import { fromMl, toMl } from '../specimens/volume'
+import VolumeInput from '../specimens/VolumeInput'
 import { describeSubsample } from '../subsamples/store'
 import { LocationHistory, ScanBanner } from '../scans/ScanViews'
 import CustodyPanel from '../custody/CustodyPanel'
@@ -26,7 +28,7 @@ import { cachedMemberships, canEdit } from '../custody/api'
 import { setComposition, setKind, setParentLot } from '../specimens/store'
 import type { LotPart } from '../db/schema'
 import { locationHistory } from '../scans/store'
-import { syncEngine } from '../sync/triggers'
+import { syncAll, syncEngine } from '../sync/triggers'
 
 function Photo({ photo }: { photo: LocalPhoto }) {
   const url = usePhotoUrl(photo)
@@ -38,6 +40,8 @@ function Photo({ photo }: { photo: LocalPhoto }) {
 }
 
 const kick = () => void syncEngine.kick()
+/** Everything, including specimen-level changes such as a holder's identification. */
+const upload = () => void (navigator.onLine && syncAll())
 
 function describeDistance(m: number) {
   return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`
@@ -51,7 +55,7 @@ function CollectorName({ id, userId }: { id: string; userId: string | undefined 
 
 // ---- Identification ------------------------------------------------------
 
-function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | undefined }) {
+function SpeciesField({ view, userId, editable }: { view: SpecimenView; userId: string | undefined; editable: boolean }) {
   const saved = view.species
   const savedTaxon = view.taxon
   const [value, setValue] = useState(saved)
@@ -62,18 +66,24 @@ function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | u
     setTaxon(savedTaxon)
   }, [saved, savedTaxon])
 
-  const mine = view.captures.some((r) => r.collectorId === userId)
   const dirty = value.trim() !== saved || (taxon?.id ?? null) !== (savedTaxon?.id ?? null)
   const save = (name = value, picked = taxon) => {
-    if (!userId || !mine) return
+    if (!userId || !editable) return
     if (name.trim() === saved && (picked?.id ?? null) === (savedTaxon?.id ?? null)) return
     setError(null)
     void setSpecimenSpecies(view.captures, userId, name, picked)
-      .then(kick)
+      .then(upload)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
   }
   const check = view.identification && needsNameCheck(view.identification) && !dirty
 
+  if (!editable) {
+    return (
+      <p className="rounded-lg bg-sky-50 p-4 text-sm">
+        <span className="text-slate-600">Species</span> {saved ? <i className="text-base">{saved}</i> : 'Not identified yet'}
+      </p>
+    )
+  }
   return (
     <form
       className="flex flex-col gap-1 rounded-lg bg-sky-50 p-4"
@@ -100,7 +110,7 @@ function SpeciesField({ view, userId }: { view: SpecimenView; userId: string | u
         />
         <button
           type="submit"
-          disabled={!dirty || !mine}
+          disabled={!dirty}
           className="rounded bg-teal-700 text-white px-3 py-2 text-sm font-semibold disabled:opacity-40"
         >
           Save
@@ -197,7 +207,7 @@ function Disagreement({ view, userId }: { view: SpecimenView; userId: string | u
           </span>
           <button
             onClick={() =>
-              userId && void setSpecimenSpecies(view.captures, userId, r.species!, r.taxon ?? null).then(kick)
+              userId && void setSpecimenSpecies(view.captures, userId, r.species!, r.taxon ?? null).then(upload)
             }
             className="rounded bg-teal-700 text-white px-3 py-1 font-semibold"
           >
@@ -310,6 +320,29 @@ function CountField({ view }: { view: SpecimenView }) {
   )
 }
 
+function VolumeField({ view, editable }: { view: SpecimenView; editable: boolean }) {
+  const [entry, setEntry] = useState(() => fromMl(view.volumeMl))
+  useEffect(() => setEntry(fromMl(view.volumeMl)), [view.volumeMl])
+  const saved = fromMl(view.volumeMl)
+  return (
+    <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4 text-sm">
+      <span className="text-slate-600">Volume filtered</span>
+      {editable ? (
+        <VolumeInput
+          value={entry}
+          onChange={setEntry}
+          onLeave={() => {
+            const ml = toMl(entry)
+            if (ml !== undefined && ml !== view.volumeMl) void setVolume(view.tagId, ml).then(upload)
+          }}
+        />
+      ) : (
+        <span>{saved.text ? `${saved.text} ${saved.unit}` : 'Not recorded'}</span>
+      )}
+    </section>
+  )
+}
+
 // ---- Rank and lots --------------------------------------------------------------
 
 function KindField({ view, editable }: { view: SpecimenView; editable: boolean }) {
@@ -317,7 +350,7 @@ function KindField({ view, editable }: { view: SpecimenView; editable: boolean }
   return (
     <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4 text-sm">
       {editable ? (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {(Object.keys(KIND_NAMES) as SpecimenKind[]).map((k) => (
             <button
               key={k}
@@ -580,15 +613,17 @@ export default function SpecimenPage() {
         <ScanBanner scanId={scanId} onDifferentFish={() => navigate(`/s/${view.tagId}?photos=1`, { replace: true })} />
       )}
 
-      {view.reuseSuspects.length > 0 && <TagReuse view={view} />}
-      {view.disagreement && <Disagreement view={view} userId={userId} />}
+      {editable && view.reuseSuspects.length > 0 && <TagReuse view={view} />}
+      {editable && view.disagreement && <Disagreement view={view} userId={userId} />}
 
       <KindField view={view} editable={editable} />
-      {view.kind === 'mixed_lot' ? (
+      {view.kind === 'edna_filter' ? (
+        <VolumeField view={view} editable={editable} />
+      ) : view.kind === 'mixed_lot' ? (
         <CompositionEditor view={view} editable={editable} />
       ) : (
         <>
-          <SpeciesField view={view} userId={userId} />
+          <SpeciesField view={view} userId={userId} editable={editable} />
           {view.kind === 'individual' ? null : editable ? (
             <CountField view={view} />
           ) : (
@@ -636,9 +671,9 @@ export default function SpecimenPage() {
 
       <StorageLine tagId={view.tagId} />
 
-      <LotLinks view={view} editable={editable} />
+      {view.kind !== 'edna_filter' && <LotLinks view={view} editable={editable} />}
 
-      {myFirst && <InatRecordPanel record={myFirst} />}
+      {myFirst && view.kind !== 'edna_filter' && <InatRecordPanel record={myFirst} />}
 
       <LocationHistory history={history} userId={userId} />
 

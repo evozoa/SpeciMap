@@ -53,6 +53,23 @@ describe('layoutSheet', () => {
     }
   })
 
+  it.each(['letter', 'a4'] as const)('stickers on %s stay on the page, clear of each other and the ruler', (pageSize) => {
+    const { slots, perPage } = layoutSheet(40, 'edna', pageSize)
+    expect(perPage).toBe(pageSize === 'letter' ? 30 : 21)
+    const page = PAGE_SIZES[pageSize]
+    for (const s of slots) {
+      expect(s.xMm).toBeGreaterThan(0)
+      expect(s.xMm + s.wMm).toBeLessThan(page.wMm)
+      expect(s.yMm + s.hMm).toBeLessThan(page.hMm - 9)
+      // Symmetric, as label sheets are: catches a wrong margin or pitch.
+    }
+    const right = Math.max(...slots.map((s) => s.xMm + s.wMm))
+    const bottom = Math.max(...slots.map((s) => s.yMm + s.hMm))
+    expect(Math.abs(page.wMm - right - slots[0].xMm)).toBeLessThan(0.1)
+    expect(Math.abs(page.hMm - bottom - slots[0].yMm)).toBeLessThan(0.1)
+    for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) expect(overlaps({ ...slots[i], wMm: slots[i].wMm - 1e-6, hMm: slots[i].hMm - 1e-6 }, slots[j])).toBe(false)
+  })
+
   it('gives a healthy per-page density', () => {
     // Sanity bounds from the plan: ~52 insert tags and ~24 punch tags per Letter.
     expect(layoutSheet(1, 'insert', 'letter').perPage).toBeGreaterThanOrEqual(40)

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
 import CapturePage from '../capture/CapturePage'
@@ -25,13 +25,14 @@ import {
   type Placed,
 } from '../boxes/store'
 import { ScanBanner } from '../scans/ScanViews'
+import { sheetInfo } from '../outings/api'
 import { cachedMemberships, canEdit, publicTagInfo, tagUnclaimed, type PublicInfo } from '../custody/api'
 import { syncAll } from '../sync/triggers'
 import { formatTagId, parseTagId } from '../lib/tagid'
 import { PRESERVATIONS, SAMPLE_TYPES, createSubsample } from '../subsamples/store'
-import { fetchTagFormat } from '../sync/supabaseTransport'
+import { fetchTagFormat, printerOf } from '../sync/supabaseTransport'
 import { subsampleSync } from '../sync/triggers'
-import {
+import { formatFromPath, opensCamera,
   cacheFormats,
   cachedFormat,
   recentSpecimen,
@@ -53,6 +54,24 @@ import {
  */
 export default function TagScan() {
   const { tagId: raw } = useParams<{ tagId: string }>()
+  const { pathname } = useLocation()
+  const tagId = parseTagId(raw ?? '')
+  const format = formatFromPath(pathname)
+  const [known, setKnown] = useState<string | null>(null)
+  // Remember what the link says the tag is before deciding what to open.
+  useEffect(() => {
+    if (!tagId || !format) return
+    let live = true
+    void cachedFormat(tagId)
+      .then(async (f) => {
+        if (!f) await cacheFormats([{ id: tagId, batchId: null, seq: null, format }])
+      })
+      .finally(() => live && setKnown(tagId))
+    return () => {
+      live = false
+    }
+  }, [tagId, format])
+  if (tagId && format && known !== tagId) return <Centered>Opening tag…</Centered>
   return <TagScanFor key={raw ?? ''} />
 }
 
@@ -63,6 +82,9 @@ function TagScanFor() {
   const [params] = useSearchParams()
   const userId = session?.user.id
   const [chosen, setChosen] = useState<{ rank: Choice; parentTagId: string | null } | null>(null)
+  // The rapid voucher: an unused vial tag goes straight to the camera.
+  const [asked, setAsked] = useState(false)
+  const [quick, setQuick] = useState(false)
   // Packing: which container, and whether it can take this tag.
   const packing = useLiveQuery(async () => {
     const p = await getPacking()
@@ -89,8 +111,8 @@ function TagScanFor() {
   if (packing && packing.boxTagId !== tagId && (role === 'specimen' || role === 'subsample' || role === 'box') && !params.get('photos') && !chosen) {
     return <PackItem tagId={tagId} boxTagId={packing.boxTagId} target={packing.target} userId={session.user.id} />
   }
-  // Only the custodian side or the collector logs location checks; anyone
-  // else who can see the record just opens it.
+  // Only the custodian side logs location checks; anyone else who can see
+  // the record (its collector after a transfer, the tag's printer) opens it.
   if (role === 'subsample') {
     return mayLog ? <LocationCheck tagId={tagId} to={`/subsample/${tagId}`} /> : <Navigate to={`/subsample/${tagId}`} replace />
   }
@@ -99,10 +121,32 @@ function TagScanFor() {
   }
   if (role === 'specimen' && !chosen) {
     if (fieldSession === undefined) return <Centered>Opening tag…</Centered>
-    if (fieldSession || params.get('photos')) return <CapturePage />
+    if (mayLog && (fieldSession || params.get('photos'))) return <CapturePage />
     return mayLog ? <LocationCheck tagId={tagId} to={`/specimen/${tagId}`} /> : <Navigate to={`/specimen/${tagId}`} replace />
   }
-  if (chosen && chosen.rank in KIND_NAMES) return <><PlanPrompt /><CapturePage /></>
+  if (chosen && chosen.rank in KIND_NAMES) {
+    return (
+      <>
+        <PlanPrompt />
+        {(quick || chosen.rank === 'edna_filter') && <TakenWarning tagId={tagId} userId={session.user.id} />}
+        <CapturePage
+          hint={
+            quick && (
+              <QuickHint
+                tagId={tagId}
+                userId={session.user.id}
+                onChange={(byUser) => {
+                  setAsked(byUser)
+                  setQuick(false)
+                  setChosen(null)
+                }}
+              />
+            )
+          }
+        />
+      </>
+    )
+  }
   if (chosen?.rank === 'event') return <Navigate to={`/e/${tagId}`} replace />
   if (chosen?.rank === 'box') return <NewBox tagId={tagId} userId={session.user.id} onBack={() => setChosen(null)} />
   if (chosen?.rank === 'subsample') {
@@ -113,6 +157,11 @@ function TagScanFor() {
       <PlanPrompt />
       <RankChooser
         tagId={tagId}
+        ask={asked}
+        onQuick={() => {
+          setQuick(true)
+          void chooseKind(tagId, 'individual').then(() => setChosen({ rank: 'individual', parentTagId: null }))
+        }}
         onChoose={(rank, parentTagId) => {
           if (rank in KIND_NAMES) void chooseKind(tagId, rank as SpecimenKind).then(() => setChosen({ rank, parentTagId }))
           else setChosen({ rank, parentTagId })
@@ -262,15 +311,13 @@ function NewBox({ tagId, userId, onBack }: { tagId: string; userId: string; onBa
   )
 }
 
-/** May this user log a location check for the tag (custodian side or collector)? */
+/** May this user log a location check or add photos (the custodian side)? */
 async function mayLogCheck(tagId: string, userId: string | undefined): Promise<boolean> {
   const orgs = await cachedMemberships()
   const sub = await db.subsamples.get(tagId)
-  if (sub) return sub.createdBy === userId || canEdit(sub.custody, userId, orgs)
+  if (sub) return canEdit(sub.custody, userId, orgs)
   const box = await db.boxes.get(tagId)
-  if (box) return box.createdBy === userId || canEdit(box.custody, userId, orgs)
-  const captures = await db.records.where('tagId').equals(tagId).toArray()
-  if (captures.some((r) => r.collectorId === userId)) return true
+  if (box) return canEdit(box.custody, userId, orgs)
   return canEdit((await db.specimens.get(tagId))?.custody, userId, orgs)
 }
 
@@ -343,23 +390,135 @@ const RANKS: { rank: Choice; title: string; detail: string }[] = [
   { rank: 'individual', title: 'Individual', detail: 'One specimen. Next: photograph it.' },
   { rank: 'sorted_lot', title: 'Sorted lot', detail: 'Several specimens of one species, in one vial or jar.' },
   { rank: 'mixed_lot', title: 'Mixed lot', detail: 'A jar of several species, e.g. a whole seine haul, to sort later.' },
+  { rank: 'edna_filter', title: 'eDNA filter', detail: 'A filter in its bag. Next: photograph the serial number.' },
   { rank: 'subsample', title: 'Subsample', detail: 'Part of a specimen, lot or other subsample, e.g. a fin clip or DNA extract.' },
   { rank: 'event', title: 'Collecting event', detail: 'A field sheet: the site, date, method and collectors.' },
   { rank: 'box', title: 'Box, rack or shelf', detail: 'Storage: tube and vial boxes, cardboard boxes, freezer racks, museum shelves. Scan what goes in to give it a position.' },
 ]
 
-function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choice, parentTagId: string | null) => void }) {
-  const [hint, setHint] = useState<{ suggestion: Suggestion; format: string | null } | null>(null)
-  // A tag unused on this phone may be in use elsewhere: check before offering it.
-  const [claim, setClaim] = useState<'checking' | 'free' | 'taken'>(navigator.onLine ? 'checking' : 'free')
+/** On the camera after a quick start: what is being recorded, and a way to change it. */
+function QuickHint({ tagId, userId, onChange }: { tagId: string; userId: string; onChange: (byUser: boolean) => void }) {
+  const printer = usePrinter(tagId, userId)
+  // Shown only until the first photo: a tube or sheet someone else printed
+  // turns out, once looked up, to need the question after all.
+  const change = useRef(onChange)
+  change.current = onChange
+  useEffect(() => {
+    if (!navigator.onLine) return
+    let live = true
+    void fetchTagFormat(tagId)
+      .then(async (found) => {
+        if (!found?.format) return
+        await cacheFormats([{ id: tagId, batchId: found.batchId, seq: found.seq, format: found.format }])
+        if (live && !opensCamera(found.format)) change.current(false)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [tagId])
+  return (
+    <div className="flex items-center justify-between gap-3 bg-sky-100 px-4 py-2 text-sm text-sky-900">
+      <span>
+        New individual
+        {printer && <span className="block text-xs">{printer} printed this tag and can see what you record.</span>}
+      </span>
+      <button onClick={() => onChange(true)} className="shrink-0 rounded bg-white px-3 py-1.5 font-semibold ring-1 ring-inset ring-slate-300">
+        Lot, subsample, other…
+      </button>
+    </div>
+  )
+}
+
+/** Checks in the background that no one else uses the tag, so a weak signal never delays the photo. */
+function TakenWarning({ tagId, userId }: { tagId: string; userId: string }) {
+  const [view, setView] = useState<{ to: string | null } | null>(null)
   useEffect(() => {
     if (!navigator.onLine) return
     let live = true
     void (async () => {
       try {
-        if (await tagUnclaimed(tagId)) return live && setClaim('free')
+        if (await tagUnclaimed(tagId)) return
+        await syncAll()
+        const captures = await db.records.where('tagId').equals(tagId).toArray()
+        // Ours, from this phone or another: the camera adds to that record.
+        if (captures.some((r) => r.collectorId === userId && r.status !== 'draft')) return
+        const role = await tagRole(tagId)
+        if (live) setView({ to: role ? `/${role}/${tagId}` : null })
+      } catch {
+        // No answer: the server checks again when the record uploads.
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [tagId, userId])
+  if (!view) return null
+  return (
+    <div className="bg-red-100 px-4 py-3 text-sm text-red-800">
+      <p className="font-semibold">This tag is already in use. Put this specimen in a vial with a new tag.</p>
+      {view.to && (
+        <Link to={view.to} className="underline">
+          See what it marks
+        </Link>
+      )}
+    </div>
+  )
+}
+
+/** The name of whoever printed the tag, if someone else did. */
+function usePrinter(tagId: string, userId: string | undefined): string | null {
+  const [printer, setPrinter] = useState<string | null>(null)
+  useEffect(() => {
+    if (!navigator.onLine) return
+    let live = true
+    void printerOf(tagId).then((p) => live && setPrinter(p && p.id !== userId ? p.name : null), () => {})
+    return () => {
+      live = false
+    }
+  }, [tagId, userId])
+  return printer
+}
+
+const CHECK_MS = 6000
+
+function RankChooser({
+  tagId,
+  ask,
+  onQuick,
+  onChoose,
+}: {
+  tagId: string
+  /** The user asked to choose; otherwise vial tags go straight to the camera. */
+  ask: boolean
+  onQuick: () => void
+  onChoose: (rank: Choice, parentTagId: string | null) => void
+}) {
+  const [ready, setReady] = useState(ask)
+  const [filter, setFilter] = useState(false)
+  const [started] = useState(() => ({ done: false }))
+  useEffect(() => {
+    if (ask || started.done) return
+    started.done = true
+    void cachedFormat(tagId).then((f) => (f === 'edna' ? setFilter(true) : opensCamera(f) ? onQuick() : setReady(true)))
+  }, [ask, started, tagId, onQuick])
+  const [hint, setHint] = useState<{ suggestion: Suggestion; format: string | null } | null>(null)
+  // A tag unused on this phone may be in use elsewhere: check before offering it.
+  const navigate = useNavigate()
+  const [claim, setClaim] = useState<'checking' | 'free' | 'taken'>(navigator.onLine ? 'checking' : 'free')
+  useEffect(() => {
+    if (!ready || !navigator.onLine) return
+    let live = true
+    void (async () => {
+      try {
+        const free = await Promise.race([tagUnclaimed(tagId), new Promise<true>((r) => setTimeout(() => r(true), CHECK_MS))])
+        if (free) return live && setClaim('free')
         await syncAll() // ours or shared with us: pulling it reroutes this page
-        if (live) setClaim('taken')
+        // A field sheet opened by its number: its own page offers the shared event.
+        const sheet = await sheetInfo(tagId).catch(() => null)
+        if (!live) return
+        if (sheet && sheet.state !== 'free' && sheet.state !== 'other') return navigate(`/e/${tagId}`, { replace: true })
+        setClaim('taken')
       } catch {
         if (live) setClaim('free')
       }
@@ -367,7 +526,7 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choi
     return () => {
       live = false
     }
-  }, [tagId])
+  }, [tagId, navigate, ready])
 
   useEffect(() => {
     let live = true
@@ -387,17 +546,43 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choi
     }
   }, [tagId])
 
+  const userId = useAuth().session?.user.id
+  const printer = usePrinter(tagId, userId)
+
   const hinted = hint?.suggestion.rank ?? null
-  const suggested: Choice | null = hinted === 'specimen' ? 'individual' : hinted
+  const suggested: Choice | null = hint?.format === 'edna' ? 'edna_filter' : hinted === 'specimen' ? 'individual' : hinted
   const parent = hint?.suggestion.parentTagId ?? null
   const why =
     suggested && hint?.format
-      ? `printed as ${FORMAT_NAMES[hint.format] ?? hint.format}`
+      ? `this tag was printed as ${FORMAT_NAMES[hint.format] ?? hint.format}`
       : suggested === 'subsample' && parent
         ? `you just recorded ${formatTagId(parent)}`
         : null
   const ordered = suggested ? [...RANKS].sort((a, b) => Number(b.rank === suggested) - Number(a.rank === suggested)) : RANKS
 
+  if (filter) {
+    return (
+      <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-4 p-6 text-center">
+        <p className="font-mono text-lg font-bold">{formatTagId(tagId)}</p>
+        <h1 className="text-xl font-bold">Is this an eDNA filter?</h1>
+        <p className="text-slate-600">Next, you'll photograph the manufacturer's serial number.</p>
+        {printer && <p className="text-sm text-slate-600">{printer} printed this tag and can see what you record.</p>}
+        <button onClick={() => onChoose('edna_filter', null)} className="rounded-lg bg-teal-700 px-4 py-4 text-lg font-semibold text-white">
+          Yes, eDNA filter
+        </button>
+        <button
+          onClick={() => {
+            setFilter(false)
+            setReady(true)
+          }}
+          className="rounded-lg bg-white px-4 py-3 ring-1 ring-inset ring-slate-300"
+        >
+          No, something else
+        </button>
+      </div>
+    )
+  }
+  if (!ready) return <Centered>Opening tag…</Centered>
   if (claim === 'checking') return <Centered>Checking tag…</Centered>
   if (claim === 'taken') {
     return (
@@ -427,6 +612,11 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choi
           Any SpeciMap tag can be used for any of these. The choice is fixed once you save.
         </p>
       </div>
+      {printer && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          {printer} printed this tag, and will always be able to see what you record on it, including where. Only you can edit it, until you transfer custody.
+        </p>
+      )}
       {ordered.map(({ rank, title, detail }) => {
         const isSuggested = rank === suggested
         return (
@@ -442,7 +632,7 @@ function RankChooser({ tagId, onChoose }: { tagId: string; onChoose: (rank: Choi
               {isSuggested && <span className="rounded bg-teal-700 text-white px-2 py-0.5 text-xs font-semibold">Suggested</span>}
             </span>
             <span className="text-sm text-slate-600">{detail}</span>
-            {isSuggested && why && <span className="text-xs text-teal-700">Because this tag was {why}.</span>}
+            {isSuggested && why && <span className="text-xs text-teal-700">Because {why}.</span>}
           </button>
         )
       })}
@@ -456,18 +646,28 @@ const FORMAT_NAMES: Record<string, string> = {
   both: 'a vial tag',
   insert_2ml: 'a 2 mL tube tag',
   fieldsheet: 'a field sheet',
+  edna: 'an eDNA filter sticker',
 }
 
 const LAST_KEY = 'lastSubsample'
 
+async function onMyOuting(eventId: string | null | undefined): Promise<boolean> {
+  const parent = eventId ? (await db.events.get(eventId))?.parentEventId : null
+  const o = parent ? await db.outings.get(parent) : undefined
+  return o?.status === 'owner' || o?.status === 'member'
+}
+
 /** Recent specimens on this phone, newest first, for picking a parent. */
-async function recentSpecimens(limit = 12): Promise<{ tagId: string; species: string; at: string }[]> {
+async function recentSpecimens(userId: string, limit = 12): Promise<{ tagId: string; species: string; at: string }[]> {
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const records = await db.records.where('capturedAt').above(since).reverse().sortBy('capturedAt')
   const subsampleTags = new Set(await db.subsamples.toCollection().primaryKeys())
+  const orgs = await cachedMemberships()
   const seen = new Map<string, { tagId: string; species: string; at: string }>()
   for (const r of records) {
     if (r.status === 'draft' || subsampleTags.has(r.tagId) || seen.has(r.tagId)) continue
+    // Not ones we can only look at (e.g. on a tag we printed); a teammate's are fine.
+    if (!canEdit((await db.specimens.get(r.tagId))?.custody, userId, orgs) && !(await onMyOuting(r.eventId))) continue
     seen.set(r.tagId, { tagId: r.tagId, species: r.species?.trim() ?? '', at: r.capturedAt })
     if (seen.size >= limit) break
   }
@@ -486,7 +686,7 @@ function NewSubsample({
   onBack: () => void
 }) {
   const navigate = useNavigate()
-  const recent = useLiveQuery(() => recentSpecimens(), [], [])
+  const recent = useLiveQuery(() => recentSpecimens(userId), [userId], [])
   const [parent, setParent] = useState<string | null>(parentTagId)
   const [typed, setTyped] = useState('')
   const [sampleType, setSampleType] = useState('')

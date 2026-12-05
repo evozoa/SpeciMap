@@ -15,6 +15,7 @@ import {
   scanTransport,
   subsampleTransport,
   supabaseTransport,
+  pullPrintedFormats,
 } from './supabaseTransport'
 import { EventSyncRunner } from '../events/sync'
 import { SubsampleSyncRunner } from '../subsamples/sync'
@@ -27,6 +28,7 @@ import { incomingTransfers, refreshMemberships } from '../custody/api'
 import { getPrefs } from '../lib/prefs'
 import { outingTransport } from '../outings/api'
 import { getActiveOuting } from '../outings/store'
+import { pullTemplates } from '../notes/store'
 import { pullPlans } from '../plans/api'
 import { pushJoins, refreshOutings } from '../outings/sync'
 
@@ -94,6 +96,8 @@ async function syncOnce(): Promise<void> {
   try {
     await refreshOutings(data.session.user.id, outingTransport, db)
     await pullPlans()
+    await pullTemplates()
+    await pullPrintedFormats(data.session.user.id)
   } catch (err) {
     console.warn('Refreshing teams failed', err)
   }

@@ -23,7 +23,7 @@ export interface RemoteSettings {
 
 export interface OutingTransport {
   join(id: string, code: string): Promise<'member' | 'not_found' | 'bad_code'>
-  ask(id: string): Promise<'member' | 'requested' | 'removed' | 'not_found'>
+  ask(id: string, sheet?: string): Promise<'member' | 'requested' | 'removed' | 'not_found'>
   /** Start a planned visit, or join it if a teammate has. */
   startVisit(o: { planId: string; visit: string; at: string; until: string }): Promise<'member' | 'removed' | 'not_found'>
   people(): Promise<RemotePerson[]>
@@ -55,7 +55,7 @@ export async function pushJoins(userId: string, t: OutingTransport, db: SpeciMap
         ? await t.startVisit({ planId: o.planId!, visit: o.visit!, at: o.at, until: o.joinUntil ?? o.at })
         : o.status === 'joining'
           ? await t.join(o.id, o.code)
-          : await t.ask(o.id)
+          : await t.ask(o.id, o.sheet)
     if (res === 'member') await confirm(db, o.id, userId)
     else if (res === 'bad_code') await fail(db, o.id, userId, 'This QR code no longer works. Scan the team\'s current one.')
     else if (res === 'removed') await fail(db, o.id, userId, 'The owner did not add you to this event.')

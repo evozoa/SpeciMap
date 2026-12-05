@@ -12,6 +12,7 @@
  * in otherCatalogNumbers). fieldNumber is the collector's number for the
  * event; catalogNumber is left for the museum.
  */
+import { sampledDepth } from '../notes/model'
 import { toWkt } from '../plans/geo'
 import type { LocalEvent, LocalScan, LocalSubsample } from '../db/schema'
 import type { ExportPrefs, PhotoLicense } from '../lib/prefs'
@@ -90,6 +91,9 @@ export const OCCURRENCE_COLUMNS = [
   'decimalLongitude',
   'geodeticDatum',
   'coordinateUncertaintyInMeters',
+  'minimumDepthInMeters',
+  'maximumDepthInMeters',
+  'verbatimDepth',
   'georeferenceProtocol',
   'georeferenceRemarks',
   'scientificName',
@@ -139,14 +143,56 @@ export const SUBSAMPLE_COLUMNS = [
 ] as const
 
 /** Links between tagged items (dwc:ResourceRelationship): subject, then object. */
+const depthTerms = (d: ReturnType<typeof sampledDepth>) => ({
+  minimumDepthInMeters: d ? String(d.min) : '',
+  maximumDepthInMeters: d ? String(d.max) : '',
+  verbatimDepth: d?.verbatim ?? '',
+})
+
+/** dwc:MeasurementOrFact, one row per answer (two for a range). */
+export const MEASUREMENT_COLUMNS = [
+  'measurementID', 'eventID', 'measurementType', 'measurementValue', 'measurementUnit', 'measurementMethod',
+  'measurementDeterminedBy', 'measurementRemarks',
+] as const
+
+export function measurementRows(e: LocalEvent, determinedBy: string): Row<typeof MEASUREMENT_COLUMNS>[] {
+  return (e.fieldData ?? []).flatMap((s) =>
+    s.prompts.flatMap((p) => {
+      const a = s.answers[p.key]
+      if (!a) return []
+      const row = (value: string, unit = '', part = '', remarks = '') => ({
+        measurementID: `${eventId(e.id)}#${s.id}/${p.key}${part && `/${part}`}`,
+        eventID: eventId(e.id),
+        measurementType: part ? `${p.label} (${part})` : p.label,
+        measurementValue: value,
+        measurementUnit: unit,
+        measurementMethod: `Field note template: ${s.name}`,
+        measurementDeterminedBy: determinedBy,
+        measurementRemarks: remarks,
+      })
+      if ('na' in a) return [row('', '', '', 'Not assessed')]
+      if ('text' in a) return [row(a.text)]
+      if ('picked' in a) return [row(a.picked.join(' | '))]
+      if ('value' in a) return [row(String(a.value), a.unit)]
+      return [row(String(a.min), a.unit, 'minimum'), row(String(a.max), a.unit, 'maximum')]
+    }),
+  )
+}
+
 export const EVENT_COLUMNS = [
   'eventID', 'parentEventID', 'fieldNumber', 'recordedBy', 'eventDate', 'samplingProtocol', 'samplingEffort', 'habitat',
   'countryCode', 'stateProvince', 'county', 'waterBody', 'locality', 'decimalLatitude', 'decimalLongitude', 'geodeticDatum',
-  'coordinateUncertaintyInMeters', 'footprintWKT', 'footprintSRS', 'eventRemarks', 'dynamicProperties',
+  'coordinateUncertaintyInMeters', 'minimumDepthInMeters', 'maximumDepthInMeters', 'verbatimDepth', 'footprintWKT', 'footprintSRS', 'eventRemarks', 'dynamicProperties',
 ] as const
 
 /** One row per event, shared (parent) events included; their surveyed shape is here. */
-export function eventExportRow(e: LocalEvent, tz: (iso: string) => number = offsetAt): Row<typeof EVENT_COLUMNS> {
+export function eventExportRow(
+  e: LocalEvent,
+  tz: (iso: string) => number = offsetAt,
+  /** For a shared event: its participants' events. */
+  children: LocalEvent[] = [],
+): Row<typeof EVENT_COLUMNS> {
+  const depth = sampledDepth([e, ...children].flatMap((x) => x.fieldData ?? []))
   const start = localIso(e.eventDate, tz(e.eventDate)).iso
   const placed = e.decimalLatitude != null && e.decimalLongitude != null
   const extra = { ...(e.title ? { eventTitle: e.title } : {}), ...(e.surveyWidthM ? { surveyWidthInMeters: e.surveyWidthM } : {}) }
@@ -168,6 +214,7 @@ export function eventExportRow(e: LocalEvent, tz: (iso: string) => number = offs
     decimalLongitude: placed ? e.decimalLongitude!.toFixed(6) : '',
     geodeticDatum: placed ? 'EPSG:4326' : '',
     coordinateUncertaintyInMeters: placed && e.coordinateUncertaintyInMeters != null ? String(Math.max(1, Math.round(e.coordinateUncertaintyInMeters))) : '',
+    ...depthTerms(depth),
     footprintWKT: e.footprint ? toWkt(e.footprint) : '',
     footprintSRS: e.footprint ? 'EPSG:4326' : '',
     eventRemarks: e.eventRemarks,
@@ -308,6 +355,7 @@ export function occurrenceRow(
     geodeticDatum: first ? 'WGS84' : '',
     coordinateUncertaintyInMeters:
       first?.gpsAccuracyM != null ? String(Math.max(1, Math.round(first.gpsAccuracyM))) : '',
+    ...depthTerms(sampledDepth(e?.fieldData)),
     georeferenceProtocol: first ? 'Phone GPS at time of capture (SpeciMap)' : '',
     georeferenceRemarks: georef.join('; '),
     scientificName: species,
@@ -351,6 +399,7 @@ export function occurrenceRows(
   prefs: ExportPrefs,
   tz: (iso: string) => number = offsetAt,
 ): Row<typeof OCCURRENCE_COLUMNS>[] {
+  if (item.specimen.kind === 'edna_filter') return [] // see filterRow
   const base = occurrenceRow(item, prefs, tz)
   const left = item.balance?.remaining
   if (!isMixed(item)) return left?.[0] === 0 ? [] : [base]
@@ -383,6 +432,7 @@ export function multimediaRows(
   tz: (iso: string) => number = offsetAt,
 ): Row<typeof MULTIMEDIA_COLUMNS>[] {
   const { specimen: v, photos } = item
+  if (v.kind === 'edna_filter') return []
   const created = localIso(v.first.capturedAt, tz(v.first.capturedAt)).iso
   const me = prefs.recordedBy.trim()
   // A mixed lot's photos show the whole jar: linked to its first row. A lot
@@ -402,6 +452,32 @@ export function multimediaRows(
     license: LICENSE_URL[prefs.license],
     rightsHolder: prefs.license === 'CC0-1.0' ? '' : p.creator || me,
   }))
+}
+
+/** One row per eDNA filter. Not an occurrence: nothing has been detected yet. */
+export const FILTER_COLUMNS = [
+  'materialSampleID', 'materialSampleType', 'sampleSizeValue', 'sampleSizeUnit', 'eventID', 'parentEventID', 'fieldNumber', 'recordedBy', 'eventDate',
+  'countryCode', 'stateProvince', 'county', 'waterBody', 'locality',
+  'decimalLatitude', 'decimalLongitude', 'geodeticDatum', 'coordinateUncertaintyInMeters',
+  'minimumDepthInMeters', 'maximumDepthInMeters', 'verbatimDepth',
+  'catalogNumber', 'associatedMedia', 'materialSampleRemarks',
+] as const
+
+export function filterRow(item: ExportItem, prefs: ExportPrefs, tz: (iso: string) => number = offsetAt): Row<typeof FILTER_COLUMNS> {
+  // The terms it shares with a specimen mean the same here.
+  const o = occurrenceRow(item, prefs, tz)
+  const same = Object.fromEntries(FILTER_COLUMNS.map((k) => [k, (o as Record<string, string>)[k] ?? ''])) as Row<typeof FILTER_COLUMNS>
+  const at = item.specimen.first.capturedAt
+  return {
+    ...same,
+    // When this filter was taken, not the whole event's interval.
+    eventDate: localIso(at, tz(at)).iso,
+    materialSampleID: `SpeciMap:${item.specimen.tagId}`,
+    materialSampleType: 'eDNA filter',
+    sampleSizeValue: item.specimen.volumeMl == null ? '' : String(item.specimen.volumeMl),
+    sampleSizeUnit: item.specimen.volumeMl == null ? '' : 'mL',
+    materialSampleRemarks: o.occurrenceRemarks,
+  }
 }
 
 export function subsampleExportRow(

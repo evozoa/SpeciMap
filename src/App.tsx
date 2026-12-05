@@ -19,7 +19,9 @@ import NewOutingPage from './pages/NewOutingPage'
 import JoinPage from './pages/JoinPage'
 import JoinPlanPage from './pages/JoinPlanPage'
 import PlanPage from './pages/PlanPage'
-import EventPage, { FieldSheetScan } from './pages/EventPage'
+import TemplatesPage, { TemplateEditPage } from './pages/TemplatesPage'
+import EventPage from './pages/EventPage'
+import FieldSheetScan from './pages/FieldSheetScan'
 import TagsPage from './pages/TagsPage'
 import InatCallback from './inat/InatCallback'
 
@@ -51,10 +53,13 @@ export default function App() {
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/export" element={<ExportPage />} />
+          <Route path="/f/:tagId" element={<TagScan />} />
           <Route path="/e/:tagId" element={<FieldSheetScan />} />
           <Route path="/event/:id" element={<EventPage />} />
           <Route path="/events" element={<Navigate to="/" replace />} />
           <Route path="/outing/new" element={<NewOutingPage />} />
+          <Route path="/templates" element={<TemplatesPage />} />
+          <Route path="/templates/:id" element={<TemplateEditPage />} />
           <Route path="/plan/new" element={planEdit} />
           <Route path="/plan/:id" element={<PlanPage />} />
           <Route path="/plan/:id/edit" element={planEdit} />

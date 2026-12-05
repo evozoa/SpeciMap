@@ -30,6 +30,7 @@ export function rankForFormat(format: string | null | undefined): TagRank | null
       return 'event'
     case 'insert_2ml':
       return 'subsample'
+    case 'edna':
     case 'insert':
     case 'punch':
     case 'both':
@@ -74,6 +75,23 @@ export function suggestRank(format: string | null | undefined, recentSpecimenTag
   if (byFormat) return { rank: byFormat, parentTagId: byFormat === 'subsample' ? parent : null }
   if (parent) return { rank: 'subsample', parentTagId: parent }
   return { rank: null, parentTagId: null }
+}
+
+/**
+ * The rapid voucher: scanning an unused vial tag opens the camera at once, as
+ * one specimen. Only tags printed for something else ask what they mark.
+ */
+export function opensCamera(format: string | null | undefined): boolean {
+  if (format === 'edna') return false // confirmed first
+  const rank = rankForFormat(format)
+  return rank === null || rank === 'specimen'
+}
+
+/** What a tag was printed as, where its link says so: see filterUrl, compactTagUrl. */
+export function formatFromPath(pathname: string): string | null {
+  if (/^\/f\//i.test(pathname)) return 'edna'
+  if (pathname.startsWith('/S/')) return 'insert_2ml'
+  return null
 }
 
 /** The printed format of a tag, if this phone has seen it. */

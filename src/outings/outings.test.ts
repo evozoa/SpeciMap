@@ -113,6 +113,14 @@ describe('joining', () => {
     expect((await db.events.get(notes))?.parentEventId).toBe('OUT')
     expect(await db.events.get('ANA')).toBeUndefined()
   })
+  it('asks with the field sheet that was scanned', async () => {
+    const db = fresh()
+    await startJoining({ id: 'OUT', code: null, sheet: 'SHEET' }, db, now)
+    const asked: unknown[] = []
+    await pushJoins('me', server({ ask: async (...a) => (asked.push(a), 'requested') }), db)
+    expect(asked).toEqual([['OUT', 'SHEET']])
+    expect((await db.outings.get('OUT'))?.status).toBe('asking')
+  })
   it('notices being removed', async () => {
     const { db, notes } = await offline()
     await pushJoins('me', server(), db)

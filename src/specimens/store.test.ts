@@ -113,6 +113,7 @@ describe('specimen sync', () => {
       kind: 'sorted_lot',
       composition: [],
       parentTagId: null,
+      volumeMl: null,
       custody: undefined,
       dirty: 0,
     })

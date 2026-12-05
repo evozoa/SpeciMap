@@ -35,10 +35,15 @@ export function setIndividualCount(tagId: string, count: number, db: SpeciMapDB 
   }))
 }
 
+/** The water through an eDNA filter, in mL (null to clear). */
+export function setVolume(tagId: string, volumeMl: number | null, db: SpeciMapDB = defaultDb) {
+  return editSpecimen(db, tagId, () => ({ volumeMl }))
+}
+
 /** Set the tag's rank. A lot of several fish can't be called one individual. */
 export async function setKind(tagId: string, kind: SpecimenKind, db: SpeciMapDB = defaultDb) {
   await db.transaction('rw', db.specimens, async () => {
-    if (kind === 'individual') {
+    if (kind === 'individual' || kind === 'edna_filter') {
       const s = await db.specimens.get(tagId)
       const count = s?.individualCount ?? 1
       if (count > 1) {
@@ -46,7 +51,7 @@ export async function setKind(tagId: string, kind: SpecimenKind, db: SpeciMapDB 
         throw new Error(`This lot has ${count} individuals. ${how}`)
       }
       if (await db.specimens.filter((s) => s.parentTagId === tagId).count()) {
-        throw new Error('Other specimens were sorted out of this lot, so it cannot be an individual.')
+        throw new Error('Other specimens were sorted out of this lot, so it cannot be an individual or a filter.')
       }
     }
     await editSpecimen(db, tagId, () => ({ kind }))
@@ -79,6 +84,7 @@ export async function setParentLot(tagId: string, parentTagId: string | null, db
       if (known && specimenKind(parent) === 'individual') {
         throw new Error(`${name} is recorded as an individual. If it is a lot, change that on its page first.`)
       }
+      if (specimenKind(parent) === 'edna_filter') throw new Error(`${name} is an eDNA filter, not a lot`)
       if (parent && specimenKind(parent) === 'sorted_lot' && specimenKind(await db.specimens.get(tagId)) === 'mixed_lot') {
         throw new Error(`${name} is a lot of one species, so a mixed lot cannot come from it`)
       }
@@ -108,7 +114,15 @@ export async function setSpecimenSpecies(
   collectorId: string,
   species: string,
   taxon: Taxon | null,
+  db: SpeciMapDB = defaultDb,
 ): Promise<void> {
+  // A holder who captured none of it (custody was transferred to them).
+  const tagId = captures[0]?.tagId
+  if (tagId && (!captures.some((r) => r.collectorId === collectorId) || (await db.specimens.get(tagId))?.determination)) {
+    return editSpecimen(db, tagId, () => ({
+      determination: { species: species.trim(), taxon, identifiedBy: collectorId, identifiedAt: new Date().toISOString() },
+    }))
+  }
   for (const r of captures) {
     if (r.collectorId === collectorId) await setSpecies(r.id, species, taxon)
   }
@@ -139,6 +153,15 @@ export interface RemoteMaterialEntity {
   kind?: SpecimenKind | 'specimen'
   composition?: { name: string; taxon_id?: number | null; taxon_name?: string | null; taxon_rank?: string | null; count: number }[] | null
   parent_tag_id?: string | null
+  volume_filtered_ml?: number | null
+  identification?: {
+    species?: string | null
+    taxon_id?: number | null
+    taxon_name?: string | null
+    taxon_rank?: string | null
+    identified_by: string
+    identified_at: string
+  } | null
   catalog_number?: string | null
   custodian_user?: string | null
   custodian_org?: string | null
@@ -155,6 +178,27 @@ export function compositionRow(parts: LotPart[] = []) {
     taxon_name: p.taxon?.name ?? null,
     taxon_rank: p.taxon?.rank ?? null,
   }))
+}
+
+export function identificationRow(d: NonNullable<LocalSpecimen['determination']>) {
+  return {
+    species: d.species,
+    taxon_id: d.taxon?.id ?? null,
+    taxon_name: d.taxon?.name ?? null,
+    taxon_rank: d.taxon?.rank ?? null,
+    identified_by: d.identifiedBy,
+    identified_at: d.identifiedAt,
+  }
+}
+
+function determinationFrom(i: NonNullable<RemoteMaterialEntity['identification']>): NonNullable<LocalSpecimen['determination']> {
+  const species = i.species ?? ''
+  return {
+    species,
+    taxon: i.taxon_id ? { id: i.taxon_id, name: i.taxon_name ?? species, rank: i.taxon_rank ?? '' } : null,
+    identifiedBy: i.identified_by,
+    identifiedAt: new Date(i.identified_at).toISOString(),
+  }
 }
 
 export function custodyFrom(r: {
@@ -186,6 +230,8 @@ export function fromRemoteEntity(r: RemoteMaterialEntity): LocalSpecimen {
       taxon: p.taxon_id ? { id: p.taxon_id, name: p.taxon_name ?? p.name, rank: p.taxon_rank ?? '' } : null,
     })),
     parentTagId: r.parent_tag_id ?? null,
+    volumeMl: r.volume_filtered_ml ?? null,
+    ...(r.identification ? { determination: determinationFrom(r.identification) } : {}),
     custody: custodyFrom(r),
     dirty: 0,
   }

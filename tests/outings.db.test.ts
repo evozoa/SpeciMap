@@ -175,3 +175,52 @@ describe('on an outing', () => {
     expect((await db.pg.query(`select is_outing, locality from events where id = 'OUT'`)).rows[0]).toEqual({ is_outing: true, locality: 'Tibbee Creek at Hwy 50' })
   })
 })
+
+describe('joining by a teammate\'s field sheet', () => {
+  const DAN = u('d')
+  const info = (user: string, tag: string) => call(user, 'sheet_info($1)', [tag]) as unknown as Promise<Record<string, unknown>>
+  const sheet = async (user: string, tag: string, parent: string | null) => {
+    await db.as(user, 'insert into tags (id) values ($1) on conflict do nothing', [tag])
+    await db.as(user, 'insert into events (id, tag_id, created_by, event_date, parent_event_id, locality) values ($1, $1, $2, now(), $3, $4)', [tag, user, parent, 'Secret spring'])
+  }
+  beforeAll(async () => {
+    await db.addUser(DAN, 'dan@example.org')
+    await event(ANA, 'OUT2', { outing: true, locality: 'Secret spring' })
+    await db.as(ANA, 'insert into outing_settings (event_id, code, nearby) values ($1, $2, false)', ['OUT2', CODE])
+    await call(BEN, `join_outing('OUT2', $1)`, [CODE])
+    await sheet(BEN, 'SHEETBEN1', 'OUT2')
+    await sheet(BEN, 'SHEETBEN2', null)
+  })
+  it('says whose it is, without the place or code', async () => {
+    const i = await info(DAN, 'SHEETBEN1')
+    expect(i).toMatchObject({ state: 'join', event_id: 'OUT2', holder: 'ben', owner: 'ana' })
+    expect(Object.keys(i).sort()).toEqual(['event_id', 'holder', 'owner', 'started', 'state'])
+    expect(await info(DAN, 'SHEETBEN2')).toEqual({ state: 'closed' })
+    expect(await info(DAN, 'UNUSED001')).toEqual({ state: 'free' })
+    const [batch] = await db.as<{ id: string }>(ANA, `insert into tag_batches (created_by, tag_count, format, page_size) values ($1, 1, 'fieldsheet', 'letter') returning id`, [ANA])
+    await db.as(ANA, `insert into tags (id, batch_id, seq) values ('PRNTED001', $1, 1)`, [batch.id])
+    expect(await info(DAN, 'PRNTED001')).toEqual({ state: 'free', printed_by: 'ana' })
+    expect(await info(ANA, 'PRNTED001')).toEqual({ state: 'free' })
+    expect(await info(DAN, 'AAAAAAAA9')).toEqual({ state: 'other' })
+    expect(await info(BEN, 'SHEETBEN2')).toEqual({ state: 'readable' })
+    expect(await info(ANA, 'SHEETBEN1')).toEqual({ state: 'readable' })
+  })
+  it('lets its finder ask, though hidden from people nearby; the owner decides', async () => {
+    expect(await call(DAN, `request_outing('OUT2')`)).toBe('not_found')
+    expect(await call(DAN, `request_outing('OUT2', 'SHEETBEN2')`)).toBe('not_found')
+    expect(await call(DAN, `request_outing('OUT2', 'SHEETBEN1')`)).toBe('requested')
+    expect(await info(DAN, 'SHEETBEN1')).toMatchObject({ state: 'requested' })
+    expect(await sees(DAN, 'events', 'id', 'SHEETBEN1')).toBe(false)
+    // Still waiting, not refused, once the time to join has passed.
+    await db.as(ANA, `update outing_settings set join_until = now() - interval '1 minute' where event_id = 'OUT2'`)
+    expect(await call(DAN, `request_outing('OUT2')`)).toBe('requested')
+    expect(await call(EVE, `request_outing('OUT2', 'SHEETBEN1')`)).toBe('not_found')
+    expect(await info(EVE, 'SHEETBEN1')).toEqual({ state: 'closed' })
+    await call(ANA, `answer_outing_request('OUT2', $1, true)`, [DAN])
+    expect(await info(DAN, 'SHEETBEN1')).toEqual({ state: 'readable' })
+    expect(await sees(DAN, 'events', 'id', 'SHEETBEN1')).toBe(true)
+    await call(ANA, `remove_outing_member('OUT2', $1)`, [DAN])
+    expect(await call(DAN, `request_outing('OUT2', 'SHEETBEN1')`)).toBe('removed')
+    expect(await info(DAN, 'SHEETBEN1')).toEqual({ state: 'closed' })
+  })
+})

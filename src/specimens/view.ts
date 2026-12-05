@@ -22,7 +22,10 @@ export interface SpecimenView {
   /** Oldest first. */
   captures: LocalRecord[]
   first: LocalRecord
-  /** The capture holding the current identification, if any has one. */
+  /**
+   * The capture holding the current identification, if any has one. When a
+   * holder's own is current, the first capture carrying that name instead.
+   */
   identification: LocalRecord | null
   species: string
   taxon: Taxon | null
@@ -36,6 +39,8 @@ export interface SpecimenView {
   composition: LotPart[]
   /** The lot this was sorted out of. */
   parentTagId: string | null
+  /** Water through an eDNA filter, in mL. */
+  volumeMl: number | null
   /** Server-managed custody; undefined until the specimen has uploaded. */
   custody: Custody | undefined
   /** The least settled sync status of its captures. */
@@ -48,6 +53,7 @@ export const KIND_NAMES: Record<SpecimenKind, string> = {
   individual: 'Individual',
   sorted_lot: 'Sorted lot',
   mixed_lot: 'Mixed lot',
+  edna_filter: 'eDNA filter',
 }
 
 /** A specimen's rank; rows from older versions are ranked by their count. */
@@ -85,12 +91,18 @@ export function specimenView(captures: LocalRecord[], specimen?: LocalSpecimen):
   const sorted = [...captures].sort(byTime)
   const first = sorted[0]
   const named = sorted.filter((r) => r.species?.trim())
-  const identification =
+  const captured =
     [...named].sort(
       (a, b) =>
         (b.identifiedAt ?? b.capturedAt).localeCompare(a.identifiedAt ?? a.capturedAt) ||
         b.id.localeCompare(a.id),
     )[0] ?? null
+
+  const d = specimen?.determination?.species.trim() ? specimen.determination : null
+  const byHolder = !!d && (!captured || Date.parse(d.identifiedAt) >= Date.parse(captured.identifiedAt ?? captured.capturedAt))
+  const identification: LocalRecord | null = byHolder
+    ? { ...first, species: d.species, taxon: d.taxon, taxonReview: null, identifiedAt: d.identifiedAt, collectorId: d.identifiedBy }
+    : captured
 
   const keys = new Map<string, string>()
   for (const r of named) if (!keys.has(identityKey(r))) keys.set(identityKey(r), r.species!.trim())
@@ -103,7 +115,8 @@ export function specimenView(captures: LocalRecord[], specimen?: LocalSpecimen):
     identification,
     species: identification?.species?.trim() ?? '',
     taxon: identification?.taxon ?? null,
-    disagreement: keys.size > 1 ? [...keys.values()] : null,
+    // The holder's own identification, if the latest, settles it.
+    disagreement: !byHolder && keys.size > 1 ? [...keys.values()] : null,
     reuseSuspects: sorted
       .slice(1)
       .filter((r) => !confirmed.has(r.id) && !plausiblySame(first, r)),
@@ -111,6 +124,7 @@ export function specimenView(captures: LocalRecord[], specimen?: LocalSpecimen):
     kind: specimenKind(specimen),
     composition: specimen?.composition ?? [],
     parentTagId: specimen?.parentTagId ?? null,
+    volumeMl: specimen?.volumeMl ?? null,
     custody: specimen?.custody,
     status: sorted.reduce<SyncStatus>(
       (worst, r) => (STATUS_RANK[r.status] < STATUS_RANK[worst] ? r.status : worst),

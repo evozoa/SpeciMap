@@ -84,7 +84,7 @@ export const QR_2ML = {
   errorCorrection: 'M' as const,
 }
 
-export type TagFormat = 'insert' | 'punch' | 'insert_2ml'
+export type TagFormat = 'insert' | 'punch' | 'insert_2ml' | 'edna'
 export type PageSize = 'letter' | 'a4'
 
 export const PAGE_SIZES: Record<PageSize, { wMm: number; hMm: number }> = {
@@ -97,7 +97,35 @@ export const PAGE_MARGIN_MM = 10
 /** Gap between adjacent tags (cutting allowance). */
 export const TAG_GUTTER_MM = 3
 
-export const TAG_DIMS: Record<TagFormat, TagFormatDims> = {
+/**
+ * Pre-cut label sheets for eDNA filter bags: the sticker positions are the
+ * label maker's, so nothing is cut and margins and gutters are theirs.
+ */
+export interface LabelSheet {
+  name: string
+  cols: number
+  rows: number
+  w: number
+  h: number
+  /** Top-left corner of the first label. */
+  leftMm: number
+  topMm: number
+  /** Distance between the left (top) edges of neighboring labels. */
+  pitchXMm: number
+  pitchYMm: number
+}
+
+export const EDNA_LABELS: Record<PageSize, LabelSheet> = {
+  // 1 x 2 5/8 in, 30 per sheet.
+  letter: { name: 'Avery 5520 (weatherproof) or 5160', cols: 3, rows: 10, w: 66.675, h: 25.4, leftMm: 4.7625, topMm: 12.7, pitchXMm: 69.85, pitchYMm: 25.4 },
+  // 63.5 x 38.1 mm, 21 per sheet.
+  a4: { name: 'Avery L7160', cols: 3, rows: 7, w: 63.5, h: 38.1, leftMm: 7.21, topMm: 15.15, pitchXMm: 66.04, pitchYMm: 38.1 },
+}
+
+/** A larger code than on vial tags: bags wrinkle and get wet. */
+export const QR_EDNA = { sizeMm: 19, errorCorrection: 'Q' as const }
+
+export const TAG_DIMS: Record<Exclude<TagFormat, 'edna'>, TagFormatDims> = {
   insert: INSERT_TAG,
   punch: PUNCH_TAG,
   insert_2ml: INSERT_2ML_TAG,

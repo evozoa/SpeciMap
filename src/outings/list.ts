@@ -53,7 +53,7 @@ export function eventEntries(
       position: placed ? { lat: placed.decimalLatitude!, lng: placed.decimalLongitude! } : caps[0] ? { lat: caps[0].lat, lng: caps[0].lng } : null,
       // Until a visit started here has been uploaded, its plan has its shape.
       footprint: e?.footprint ?? (o?.planId && !e ? plans.find((p) => p.id === o.planId)?.footprint : undefined),
-      participants: names.length ? names.sort((a, b) => Number(b === 'You') - Number(a === 'You') || a.localeCompare(b)) : !shared && solo.length ? solo : ['You'],
+      participants: names.length ? names.sort((a, b) => Number(b === 'You') - Number(a === 'You') || a.localeCompare(b)) : !shared && solo.length ? solo : !e || e.createdBy === userId ? ['You'] : ['Another collector'],
       specimens: new Set(caps.map((c) => c.tagId)).size,
       shared,
       mine: e ? e.createdBy === userId : false,
@@ -106,6 +106,7 @@ export function teamSpecies(specimens: SpecimenView[], nameOf: (userId: string) 
     out.set(k, row)
   }
   for (const v of specimens) {
+    if (v.kind === 'edna_filter') continue
     if (v.kind === 'mixed_lot' && v.composition.length) for (const p of v.composition) add(p.name, v, p.count)
     else add(v.species, v, v.individualCount)
   }

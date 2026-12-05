@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import QRCode from 'qrcode'
 import { useAuth } from '../auth/AuthProvider'
@@ -12,7 +12,9 @@ import LocationPicker from '../map/LocationPicker'
 import ShapeMap from '../plans/ShapeMap'
 import JoinPrompts, { type Prompting } from '../outings/JoinPrompts'
 import { answerRequest, leaveOuting, removePerson, saveSettings } from '../outings/api'
-import { clearActiveOuting, getActiveOuting, joinLink, outingTitle, setActiveOuting } from '../outings/store'
+import { getPrefs } from '../lib/prefs'
+import TeamSummary from '../outings/TeamSummary'
+import { clearActiveOuting, eventForCapture, getActiveOuting, joinLink, outingTitle, setActiveOuting } from '../outings/store'
 import { useTeam } from '../outings/useTeam'
 import { syncAll } from '../sync/triggers'
 import { Field, kick, Section } from './EventPage'
@@ -73,6 +75,7 @@ function Settings({ outing }: { outing: LocalOuting }) {
 /** A shared event: its team, everyone's field notes, and the team's specimens. */
 export default function OutingPage({ id }: { id: string }) {
   const userId = useAuth().session?.user.id
+  const navigate = useNavigate()
   const event = useLiveQuery(async () => (await db.events.get(id)) ?? null, [id])
   const outing = useLiveQuery(async () => (await db.outings.get(id)) ?? null, [id])
   const active = useLiveQuery(async () => (await getActiveOuting())?.id === id, [id], false)
@@ -107,6 +110,13 @@ export default function OutingPage({ id }: { id: string }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function openMine() {
+    if (!userId) return
+    const [{ recordedBy }, { fieldNumberPrefix }] = await Promise.all([getPrefs('exportPrefs'), getPrefs('collectorPrefs')])
+    const mineId = await eventForCapture({ userId, recordedBy, fieldNumberPrefix }, null)
+    if (mineId) navigate(`/event/${mineId}`)
   }
 
   const requests = team.people.filter((p) => p.status === 'requested')
@@ -230,7 +240,7 @@ export default function OutingPage({ id }: { id: string }) {
           {team.updated ? `Updated ${new Date(team.updated).toLocaleString()}.` : 'Not updated yet.'} Teammates' specimens
           appear once both phones have had signal.
         </p>
-        {team.species.length === 0 && <p className="text-slate-600">None yet. Scan vial tags to record specimens.</p>}
+        {team.specimens.length === 0 && <p className="text-slate-600">None yet. Scan vial tags to record specimens.</p>}
         <ul>
           {team.species.map((s) => (
             <li key={s.name} className="border-t border-slate-200 first:border-0">
@@ -252,13 +262,39 @@ export default function OutingPage({ id }: { id: string }) {
               </details>
             </li>
           ))}
+          {team.specimens.some((v) => v.kind === 'edna_filter') && (
+            <li className="border-t border-slate-200 first:border-0">
+              <details>
+                <summary className="cursor-pointer py-2">eDNA filters × {team.specimens.filter((v) => v.kind === 'edna_filter').length}</summary>
+                <ul className="pb-2 pl-4">
+                  {team.specimens
+                    .filter((v) => v.kind === 'edna_filter')
+                    .map((v) => (
+                      <li key={v.tagId} className="py-1">
+                        <Link to={`/specimen/${v.tagId}`} className="font-mono text-teal-700 underline">
+                          {formatTagId(v.tagId)}
+                        </Link>{' '}
+                        <span className="text-slate-600">{team.nameOf(v.first.collectorId)}</span>
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            </li>
+          )}
         </ul>
       </Section>
+
+      <TeamSummary event={event} notes={team.notes} captures={team.captures} nameOf={team.nameOf} />
 
       <Section title={`Field notes (${team.notes.length})`}>
         <p className="text-slate-600">
           Each person keeps their own. Scan a field sheet to start yours; otherwise they start with your first specimen.
         </p>
+        {active && (
+          <button onClick={() => void openMine()} className="self-start rounded bg-teal-700 px-3 py-2 font-semibold text-white">
+            Fill in my field notes
+          </button>
+        )}
         <ul>
           {team.notes.map((e) => (
             <li key={e.id} className="border-t border-slate-200 py-2 first:border-0">

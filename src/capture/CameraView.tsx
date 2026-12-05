@@ -29,6 +29,8 @@ export interface CapturedPhoto extends EncodedPhoto {
 }
 
 interface Props {
+  /** What to photograph. */
+  prompt?: string
   onCapture: (photo: CapturedPhoto) => void
 }
 
@@ -78,7 +80,7 @@ function scoreStill(video: HTMLVideoElement): number | null {
  * blocked — a blurry capture is confirmed by the parent, not prevented here.
  * Falls back to a plain file input when getUserMedia is unavailable/denied.
  */
-export default function CameraView({ onCapture }: Props) {
+export default function CameraView({ onCapture, prompt = 'Place the tag beside the specimen' }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
@@ -141,6 +143,7 @@ export default function CameraView({ onCapture }: Props) {
   if (cameraError) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="font-semibold">{prompt}</p>
         <p className="text-sm text-slate-600">
           Camera unavailable ({cameraError}). Use your camera app instead:
         </p>
@@ -176,7 +179,7 @@ export default function CameraView({ onCapture }: Props) {
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <span className="rounded bg-black/50 px-3 py-1 text-xs text-white">
-          Place the tag beside the specimen
+          {prompt}
         </span>
       </div>
       {fullRes && (

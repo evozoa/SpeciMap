@@ -17,6 +17,6 @@ export function useTeam(outingId: string | undefined, userId: string | undefined
     )
     const nameOf = (id: string) => (id === userId ? 'You' : people.find((p) => p.userId === id)?.name || 'A teammate')
     const updated = (await db.meta.get('lastTeamPull'))?.value as string | undefined
-    return { people, notes, specimens, species: teamSpecies(specimens, nameOf), nameOf, updated: updated ?? null }
+    return { people, notes, captures, specimens, species: teamSpecies(specimens, nameOf), nameOf, updated: updated ?? null }
   }, [outingId, userId])
 }

@@ -1,10 +1,11 @@
+import { compactTagUrl, filterUrl, tagUrl } from '../lib/tagid'
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { SpeciMapDB } from '../db/schema'
 import { capture } from '../test/fixtures'
 import { blankEvent } from '../events/store'
 import { createSubsample } from '../subsamples/store'
-import {
+import { formatFromPath, opensCamera,
   RECENT_SPECIMEN_MINUTES,
   cacheFormats,
   cachedFormat,
@@ -66,5 +67,18 @@ describe('suggestRank', () => {
     await cacheFormats([{ id: 'TUBE00001', batchId: 'b', seq: 1, format: 'insert_2ml' }], db)
     expect(await cachedFormat('TUBE00001', db)).toBe('insert_2ml')
     expect(await cachedFormat('OTHER0001', db)).toBeNull()
+  })
+})
+
+describe('rapid voucher', () => {
+  it('opens the camera for vial tags and unknown ones, and asks for the rest', () => {
+    expect(['insert', 'punch', 'both', null, undefined].map(opensCamera)).toEqual([true, true, true, true, true])
+    expect(['insert_2ml', 'fieldsheet', 'edna'].map(opensCamera)).toEqual([false, false, false])
+  })
+  it('reads filters and tubes from their links, so no signal is needed', () => {
+    const path = (url: string) => formatFromPath(new URL(url).pathname)
+    expect(path(filterUrl('https://specimap.org', '7Q4MK2XRC'))).toBe('edna')
+    expect(path(compactTagUrl('https://specimap.org', '7Q4MK2XRC'))).toBe('insert_2ml')
+    expect(path(tagUrl('https://specimap.org', '7Q4MK2XRC'))).toBeNull()
   })
 })

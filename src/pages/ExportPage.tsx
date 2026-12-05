@@ -71,7 +71,7 @@ export default function ExportPage() {
   }, [selected])
 
   const records = selected ?? []
-  const noSpecies = records.filter((v) => !v.species).length
+  const noSpecies = records.filter((v) => !v.species && v.kind !== 'edna_filter').length
   const disagree = records.filter((v) => v.disagreement || v.reuseSuspects.length).length
   const missing = [
     !prefs.recordedBy.trim() && 'collector name',

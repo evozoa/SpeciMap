@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useAuth } from '../auth/AuthProvider'
+import { cachedMemberships, canEdit } from '../custody/api'
 import { db, type LocalRecord } from '../db/schema'
 import { needsNameCheck } from '../db/drafts'
 import { buildSpecimens } from '../specimens/view'
@@ -34,6 +36,8 @@ const PAGE = 50
 export default function SpecimensPage() {
   const [shown, setShown] = useState(PAGE)
   const all = useLiveQuery(async () => buildSpecimens(await db.records.toArray(), await db.specimens.toArray()), [])
+  const userId = useAuth().session?.user.id
+  const me = useLiveQuery(async () => (userId ? { userId, orgs: await cachedMemberships() } : null), [userId])
   const specimens = all?.slice(0, shown)
   return (
     <div className="mx-auto flex min-h-full max-w-lg flex-col gap-4 p-4">
@@ -62,7 +66,9 @@ export default function SpecimensPage() {
                 <div className="font-mono font-semibold">
                   {formatTagId(r.tagId)}
                 </div>
-                {v.kind === 'mixed_lot' ? (
+                {v.kind === 'edna_filter' ? (
+                  <div className="text-sm text-slate-800">eDNA filter</div>
+                ) : v.kind === 'mixed_lot' ? (
                   <div className="truncate text-sm text-slate-800">
                     Mixed lot
                     {v.composition.length > 0 && (
@@ -84,6 +90,11 @@ export default function SpecimensPage() {
                   {v.captures.length > 1 && ` · ${v.captures.length} captures`}
                 </div>
               </div>
+              {me && !canEdit(v.custody, me.userId, me.orgs) && (
+                <span className="rounded-full bg-slate-200 px-2 py-1 text-xs" title="Someone else holds it">
+                  View only
+                </span>
+              )}
               {v.reuseSuspects.length > 0 && (
                 <span className="rounded-full bg-red-700 text-white px-2 py-1 text-xs" title="Possible tag reuse">
                   Check tag

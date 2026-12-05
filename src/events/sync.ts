@@ -5,6 +5,7 @@
  * event edited mid-upload is sent again.
  */
 import type { LocalEvent, LocalEventPhoto, SpeciMapDB } from '../db/schema'
+import type { NoteSheet } from '../notes/model'
 import type { Footprint } from '../plans/geo'
 import { TerminalSyncError } from '../sync/engine'
 
@@ -18,6 +19,7 @@ export interface RemoteEvent {
   title?: string | null
   footprint?: Footprint | null
   survey_width_m?: number | null
+  field_data?: NoteSheet[] | null
   created_by: string
   field_number: string | null
   recorded_by: string | null
@@ -72,6 +74,7 @@ export function eventRow(e: LocalEvent) {
     sampling_effort: t(e.samplingEffort),
     habitat: t(e.habitat),
     event_remarks: t(e.eventRemarks),
+    field_data: e.fieldData?.length ? e.fieldData : null,
     updated_at: e.updatedAt,
   }
 }
@@ -85,6 +88,7 @@ export function fromRemote(r: RemoteEvent): LocalEvent {
     ...(r.plan_id ? { planId: r.plan_id } : {}),
     ...(r.title ? { title: r.title } : {}),
     ...(r.footprint ? { footprint: r.footprint } : {}),
+    ...(r.field_data?.length ? { fieldData: r.field_data } : {}),
     ...(r.survey_width_m ? { surveyWidthM: r.survey_width_m } : {}),
     createdBy: r.created_by,
     fieldNumber: text(r.field_number),

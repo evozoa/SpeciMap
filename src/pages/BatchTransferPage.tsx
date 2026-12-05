@@ -57,7 +57,7 @@ export default function BatchTransferPage() {
       items.push({
         tagId: v.tagId,
         kind: v.kind,
-        label: v.kind === 'mixed_lot' ? `Mixed lot: ${v.composition.map((p) => p.name).join(', ')}` : v.species || 'No species yet',
+        label: v.kind === 'edna_filter' ? 'eDNA filter' : v.kind === 'mixed_lot' ? `Mixed lot: ${v.composition.map((p) => p.name).join(', ')}` : v.species || 'No species yet',
         at: v.first.capturedAt,
         eventId: (origin.known && origin.eventId) || null,
       })

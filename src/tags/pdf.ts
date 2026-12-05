@@ -15,13 +15,14 @@ import {
   type PDFPage,
 } from 'pdf-lib'
 import QRCode from 'qrcode'
-import { compactTagUrl, formatTagId, tagUrl } from '../lib/tagid'
+import { compactTagUrl, filterUrl, formatTagId, tagUrl } from '../lib/tagid'
 import {
   MM_TO_PT,
   PAGE_SIZES,
   PUNCH_TAG,
   QR,
   QR_2ML,
+  QR_EDNA,
   type PageSize,
   type TagFormat,
 } from './dimensions'
@@ -116,19 +117,38 @@ export async function generateTagSheetPdf(input: TagSheetInput): Promise<Uint8Ar
     const h = mm(slot.hMm)
     const yBottom = yTop - h
 
-    // Hairline cut border.
-    pdfPage.drawRectangle({
-      x,
-      y: yBottom,
-      width: w,
-      height: h,
-      borderColor: CUT_LINE,
-      borderWidth: 0.4,
-    })
+    // Hairline cut border; stickers are already cut.
+    if (format !== 'edna') {
+      pdfPage.drawRectangle({
+        x,
+        y: yBottom,
+        width: w,
+        height: h,
+        borderColor: CUT_LINE,
+        borderWidth: 0.4,
+      })
+    }
 
     const seqText = prefix
       ? `${prefix}-${String(slot.tagIndex + 1).padStart(3, '0')}`
       : `#${slot.tagIndex + 1}`
+
+    if (format === 'edna') {
+      // QR on the left; kind, ID and sequence on the right.
+      const qrSize = mm(QR_EDNA.sizeMm)
+      pdfPage.drawImage(await qrPng(doc, filterUrl(origin, id), QR_EDNA.errorCorrection), {
+        x: x + mm(3.2),
+        y: yBottom + (h - qrSize) / 2,
+        width: qrSize,
+        height: qrSize,
+      })
+      const textX = x + mm(3.2) + qrSize + mm(3.5)
+      const middle = yBottom + h / 2
+      pdfPage.drawText('eDNA filter', { x: textX, y: middle + mm(5), size: 9, font: sans, color: INK })
+      pdfPage.drawText(formatTagId(id), { x: textX, y: middle - mm(1.2), size: 13, font: mono, color: INK })
+      pdfPage.drawText(seqText, { x: textX, y: middle - mm(7), size: 8, font: sans, color: INK })
+      continue
+    }
 
     if (format === 'insert_2ml') {
       // QR at the top, ID + sequence running up the strip beneath it.

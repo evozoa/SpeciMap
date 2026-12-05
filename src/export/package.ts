@@ -12,11 +12,16 @@ import type { SpecimenView } from '../specimens/view'
 import { formatTagId } from '../lib/tagid'
 import { INAT_API } from '../inat/auth'
 import { isFullRes } from '../lib/image'
+import { supabase } from '../lib/supabase'
 import { loadPhotoBlob } from '../lib/photoUrl'
 import { describeStorage, placementOf } from '../boxes/store'
 import type { ExportPrefs } from '../lib/prefs'
 import {
   EVENT_COLUMNS,
+  FILTER_COLUMNS,
+  filterRow,
+  MEASUREMENT_COLUMNS,
+  measurementRows,
   eventExportRow,
   MULTIMEDIA_COLUMNS,
   LOCATION_CHECK_COLUMNS,
@@ -69,9 +74,19 @@ async function specimenPhotos(v: SpecimenView): Promise<LocalPhoto[]> {
 }
 
 /** Names of the people met on shared events, to credit them (not oneself). */
-async function teammateNames(userId: string | undefined): Promise<Map<string, string>> {
+async function teammateNames(userId: string | undefined, specimens: SpecimenView[]): Promise<Map<string, string>> {
   const people = await db.outingPeople.toArray()
-  return new Map(people.filter((p) => p.userId !== userId && p.name).map((p) => [p.userId, p.name]))
+  const names = new Map(people.filter((p) => p.userId !== userId && p.name).map((p) => [p.userId, p.name]))
+  // Others whose records reached us by a transfer: never credit the exporter.
+  const ids = specimens.flatMap((v) => [...v.captures.map((r) => r.collectorId), ...(v.identification ? [v.identification.collectorId] : [])])
+  const unknown = userId ? [...new Set(ids)].filter((id) => id !== userId && !names.has(id)) : []
+  for (let i = 0; i < unknown.length; i += 100) {
+    const part = unknown.slice(i, i + 100)
+    const { data } = await supabase.from('profiles').select('id, display_name').in('id', part)
+    const found = new Map((data ?? []).map((p) => [p.id as string, (p.display_name as string | null)?.trim()]))
+    for (const id of part) names.set(id, found.get(id) || 'Unknown')
+  }
+  return names
 }
 
 async function itemsFor(
@@ -169,7 +184,16 @@ occurrence.csv   One row per specimen (Darwin Core terms), with the terms of
 events.csv       One row per collecting event, shared (parent) events included.
                  A planned event's surveyed line or area is in footprintWKT, and
                  its surveyed width in dynamicProperties.
+measurements.csv  One row per answer in the electronic field notes
+                 (dwc:MeasurementOrFact), linked by eventID, in the unit it was
+                 recorded in. A range has two rows. "Not assessed" is in
+                 measurementRemarks; a prompt left blank has no row.
 multimedia.csv   One row per specimen photo, linked by occurrenceID.
+edna_filters.csv  One row per eDNA filter: when and where it was taken. The
+                 volume filtered is sampleSizeValue, in mL (blank if not
+                 recorded). The
+                 photos in associatedMedia show the manufacturer's serial
+                 number. Filters have no row in occurrence.csv.
 subsamples.csv   One row per subsample (e.g. a fin clip in a 2 mL tube),
                  linked to its specimen by materialEntityID and occurrenceID
                  (blank for a subsample of a lot with no single occurrence).
@@ -234,13 +258,16 @@ export async function buildPackage(
   }: { withPhotos?: boolean; onProgress?: (done: number, total: number) => void; userId?: string } = {},
 ): Promise<PackageResult> {
   const warnings: string[] = []
-  const names = await teammateNames(userId)
+  const names = await teammateNames(userId, specimens)
   const { items, fieldNotes } = await itemsFor(specimens, withPhotos, warnings, names)
   const occurrence = toCsv(OCCURRENCE_COLUMNS, items.flatMap((it) => occurrenceRows(it, prefs)))
   const multimedia = toCsv(MULTIMEDIA_COLUMNS, items.flatMap((it) => multimediaRows(it, prefs)))
   const stamp = new Date().toISOString().slice(0, 10)
 
+  const filters = items.filter((it) => it.specimen.kind === 'edna_filter')
+
   if (!withPhotos) {
+    if (filters.length) warnings.push(`${filters.length} eDNA filter(s) are not in this table, which lists organisms. Export the full package to include them.`)
     return {
       blob: new Blob([BOM + occurrence], { type: 'text/csv' }),
       fileName: `specimap-dwc-${stamp}.csv`,
@@ -278,10 +305,13 @@ export async function buildPackage(
     'multimedia.csv': strToU8(BOM + multimedia),
     'subsamples.csv': strToU8(BOM + toCsv(SUBSAMPLE_COLUMNS, subsampleRows)),
   }
+  if (filters.length) files['edna_filters.csv'] = strToU8(BOM + toCsv(FILTER_COLUMNS, filters.map((it) => filterRow(it, prefs))))
   const used = new Set([...items.flatMap((it) => it.event?.id ?? []), ...subsamples.flatMap((s) => s.eventId ?? [])])
   const own = (await db.events.bulkGet([...used])).filter((e) => !!e)
   const shared = (await db.events.bulkGet([...new Set(own.flatMap((e) => e.parentEventId ?? []))])).filter((e) => !!e)
-  if (own.length) files['events.csv'] = strToU8(BOM + toCsv(EVENT_COLUMNS, [...shared, ...own].map((e) => eventExportRow(e))))
+  if (own.length) files['events.csv'] = strToU8(BOM + toCsv(EVENT_COLUMNS, [...shared, ...own].map((e) => eventExportRow(e, undefined, own.filter((x) => x.parentEventId === e.id)))))
+  const measured = own.flatMap((e) => measurementRows(e, e.recordedBy || names.get(e.createdBy) || prefs.recordedBy.trim()))
+  if (measured.length) files['measurements.csv'] = strToU8(BOM + toCsv(MEASUREMENT_COLUMNS, measured))
   if (links.length) files['relationships.csv'] = strToU8(BOM + toCsv(RELATIONSHIP_COLUMNS, links))
   const checkedTags = [...specimens.map((v) => v.tagId), ...subsamples.map((s) => s.tagId)]
   const checks = (await db.scans.where('tagId').anyOf(checkedTags).toArray())

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
 import { stashResumePath } from '../auth/resume'
 import { db } from '../db/schema'
+import { STARTERS } from '../notes/starters'
 import { savePlan, type PlanInput } from '../plans/api'
 import { pointRadius } from '../plans/geo'
 import ShapeEditor from '../plans/ShapeEditor'
@@ -31,6 +33,7 @@ const blank = (): PlanInput => ({
   habitat: '',
   samplingProtocol: '',
   eventRemarks: '',
+  templates: [],
 })
 
 const field = 'rounded bg-white ring-1 ring-inset ring-slate-300 px-3 py-2 placeholder:text-slate-500'
@@ -53,6 +56,7 @@ export default function PlanEditPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
   const [plan, setPlan] = useState<PlanInput | null | undefined>(undefined)
+  const own = useLiveQuery(() => db.templates.toArray(), [])
   const [start, setStart] = useState<{ lat: number; lng: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -86,6 +90,8 @@ export default function PlanEditPage() {
       </div>
     )
   }
+  // The user's own and the starters, plus any the plan holds a copy of.
+  const choices = [...(own ?? []), ...STARTERS, ...(plan.templates ?? [])].filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
   const set = (changes: Partial<PlanInput>) => setPlan({ ...plan, ...changes })
   const hasLine = plan.footprint.some((s) => s.type === 'LineString')
 
@@ -101,6 +107,8 @@ export default function PlanEditPage() {
         {
           ...plan,
           surveyWidthM: hasLine ? plan.surveyWidthM : null,
+          // The latest version of each chosen template.
+          templates: (plan.templates ?? []).map((t) => choices.find((x) => x.id === t.id) ?? t),
           decimalLatitude: p.lat,
           decimalLongitude: p.lng,
           coordinateUncertaintyInMeters: p.radiusM,
@@ -199,6 +207,28 @@ export default function PlanEditPage() {
                 <span className="block text-xs text-slate-600">Once someone has started it. They can ask to join; you decide.</span>
               </span>
             </label>
+          </section>
+          <section className="flex flex-col gap-2 rounded-lg bg-sky-50 p-4">
+            <h2 className="font-semibold">Field note templates</h2>
+            <p className="text-xs text-slate-600">
+              Offered to your team first. Each person picks their own.{' '}
+              <Link to="/templates" target="_blank" className="text-teal-700 underline">
+                Make or change templates
+              </Link>
+            </p>
+            {choices.map((t) => (
+              <label key={t.id} className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={!!plan.templates?.some((x) => x.id === t.id)}
+                  onChange={(e) =>
+                    set({ templates: e.target.checked ? [...(plan.templates ?? []), t] : (plan.templates ?? []).filter((x) => x.id !== t.id) })
+                  }
+                  className="h-5 w-5 accent-teal-700"
+                />
+                {t.name}
+              </label>
+            ))}
           </section>
           <details className="rounded-lg bg-sky-50 p-4">
             <summary className="cursor-pointer font-semibold">Place and method (optional)</summary>

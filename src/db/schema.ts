@@ -4,6 +4,7 @@
  * Supabase. Rows stay after syncing (status: 'synced') so the app works
  * fully offline.
  */
+import type { NoteSheet, NoteTemplate } from '../notes/model'
 import type { Footprint } from '../plans/geo'
 import Dexie, { type EntityTable } from 'dexie'
 
@@ -140,6 +141,10 @@ export interface LocalSpecimen {
   composition?: LotPart[]
   /** The lot this was sorted out of. */
   parentTagId?: string | null
+  /** The identification by a holder who didn't capture it. */
+  determination?: { species: string; taxon: Taxon | null; identifiedBy: string; identifiedAt: string } | null
+  /** Water through an eDNA filter, in mL. Null = cleared or not recorded. */
+  volumeMl?: number | null
   /** Custody, privacy and catalog number: set on the server only. */
   custody?: Custody
   /** 1 = changed here, not yet on the server. */
@@ -149,8 +154,9 @@ export interface LocalSpecimen {
 /**
  * Ranks of collected material (all dwc:MaterialEntity): a mixed lot is one
  * tag on a jar of several species, a sorted lot is several of one species.
+ * An eDNA filter is no organism: it has no species, count or occurrence.
  */
-export type SpecimenKind = 'individual' | 'sorted_lot' | 'mixed_lot'
+export type SpecimenKind = 'individual' | 'sorted_lot' | 'mixed_lot' | 'edna_filter'
 
 /** One species in a mixed lot. */
 export interface LotPart {
@@ -186,6 +192,8 @@ export interface LocalEvent {
   title?: string
   footprint?: Footprint
   surveyWidthM?: number
+  /** Electronic field notes: templates filled in on this event. */
+  fieldData?: NoteSheet[]
   createdBy: string
   fieldNumber: string
   recordedBy: string
@@ -238,6 +246,8 @@ export interface LocalPlan {
   habitat: string
   samplingProtocol: string
   eventRemarks: string
+  /** Field note templates its team is offered first. */
+  templates?: NoteTemplate[] | null
 }
 
 /** This user's place on a shared outing, and its joining settings. */
@@ -249,6 +259,8 @@ export interface LocalOuting {
   /** For a planned visit: its plan and day (YYYY-MM-DD). */
   planId?: string
   visit?: string
+  /** When asking to join: the teammate's field sheet that was scanned. */
+  sheet?: string
   /** The secret in its QR code ('' until known). */
   code: string
   /** Whether people within `radiusM`, until `joinUntil`, are prompted to join. */
@@ -396,6 +408,7 @@ export class SpeciMapDB extends Dexie {
   outings!: EntityTable<LocalOuting, 'id'>
   outingPeople!: EntityTable<LocalOutingPerson, 'id'>
   plans!: EntityTable<LocalPlan, 'id'>
+  templates!: EntityTable<NoteTemplate, 'id'>
 
   constructor(name = 'specimap') {
     super(name)
@@ -439,6 +452,8 @@ export class SpeciMapDB extends Dexie {
     })
     // v9: events planned in advance.
     this.version(9).stores({ plans: 'id' })
+    // v10: the user's own field note templates.
+    this.version(10).stores({ templates: 'id' })
   }
 }
 

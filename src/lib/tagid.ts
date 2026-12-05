@@ -89,6 +89,14 @@ export function tagUrl(origin: string, id: string): string {
   return `${origin.replace(/\/$/, '')}/s/${id}`
 }
 
+/**
+ * URL encoded in an eDNA filter sticker. Its own path, so a phone that has
+ * never seen the sticker knows what it is without signal.
+ */
+export function filterUrl(origin: string, id: string): string {
+  return `${origin.replace(/\/$/, '')}/f/${id}`
+}
+
 /** URL encoded in a field sheet's QR code: opens (or starts) its event. */
 export function eventUrl(origin: string, id: string): string {
   return `${origin.replace(/\/$/, '')}/e/${id}`

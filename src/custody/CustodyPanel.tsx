@@ -3,9 +3,11 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useGeoWatch } from '../capture/useGeoWatch'
 import type { Custody, Visibility } from '../db/schema'
 import { syncAll } from '../sync/triggers'
+import { printerOf } from '../sync/supabaseTransport'
 import {
   cachedMemberships,
   canCurate,
+  canEdit,
   cancelTransfer,
   listOrganizations,
   partyName,
@@ -32,7 +34,7 @@ const PURPOSES: { value: Purpose; label: string }[] = [
 ]
 
 const VISIBILITY: { value: Visibility; label: string; detail: string }[] = [
-  { value: 'private', label: 'Private', detail: 'Only the custodian (and the collector) can see it.' },
+  { value: 'private', label: 'Private', detail: 'Only the custodian, the collector, their shared event, and whoever printed the tag can see it.' },
   { value: 'shared', label: 'Shared', detail: 'Also the people and collections listed below.' },
   { value: 'public', label: 'Public', detail: 'Anyone who scans the tag sees the basics.' },
 ]
@@ -161,6 +163,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
   const [holder, setHolder] = useState<string | null>(null)
   const [chain, setChain] = useState<Transfer[] | null>(null)
   const [shares, setShares] = useState<Share[]>([])
+  const [printer, setPrinter] = useState<{ id: string; name: string } | null>(null)
   const [transferring, setTransferring] = useState(false)
   const [sharing, setSharing] = useState<Party | null>(null)
   const [catalog, setCatalog] = useState(custody?.catalogNumber ?? '')
@@ -178,6 +181,7 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
         transfersFor(tagId),
         custody?.visibility === 'shared' ? sharesFor(tagId) : Promise.resolve([]),
       ])
+      void printerOf(tagId).then(setPrinter, () => {})
       setHolder(custody?.custodianUser === userId ? 'You' : h)
       setChain(c)
       setShares(s)
@@ -218,6 +222,14 @@ export default function CustodyPanel({ tagId, custody, userId }: { tagId: string
             {' · '}
             {VISIBILITY.find((v) => v.value === custody.visibility)?.label}
           </p>
+          {printer && printer.id === userId && !canEdit(custody, userId, orgs ?? []) && (
+            <p className="rounded bg-teal-50 p-2 text-teal-900">
+              You printed this tag, so you can always see this record. To edit it, ask {holder ?? 'the holder'} to transfer custody to you.
+            </p>
+          )}
+          {printer && printer.id !== userId && custody.custodianUser !== printer.id && (
+            <p className="text-slate-600">{printer.name} printed this tag and can always see this record.</p>
+          )}
           {!online && <p className="text-slate-600">Connect to the internet to see the chain of custody or make changes.</p>}
 
           {chain && chain.length > 0 && (

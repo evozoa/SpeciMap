@@ -209,7 +209,7 @@ function TaxonStatus({ value, taxon }: { value: string; taxon: Taxon | null }) {
   if (!taxon) {
     return (
       <p className="mt-1 text-xs text-slate-600">
-        Not matched to iNaturalist yet; it will be checked when online.
+        Not matched to iNaturalist yet. When online, pick it from the suggestions, if listed.
       </p>
     )
   }

@@ -14,6 +14,9 @@ import { rememberLastSpecimen } from '../tags/rank'
 import { addDraftPhoto, appendToRecord, finalizeRecord } from '../db/drafts'
 import SpeciesInput from '../components/SpeciesInput'
 import { requestInatShare } from '../db/drafts'
+import { setVolume } from '../specimens/store'
+import { fromMl, toMl } from '../specimens/volume'
+import VolumeInput from '../specimens/VolumeInput'
 import { inatConfigured, setInatPrefs } from '../inat/auth'
 import { useInatAccount, useInatPrefs } from '../inat/InatSettings'
 import { formatTagId, parseTagId } from '../lib/tagid'
@@ -29,7 +32,7 @@ type Step = 'camera' | 'confirm-blurry' | 'confirm-tag' | 'location' | 'saved'
  * Happy path is 3 taps: shutter → "matches" → "save". The captured photo is
  * written to IndexedDB as a draft immediately, so navigation can't lose it.
  */
-export default function CapturePage() {
+export default function CapturePage({ hint }: { /** Shown on the camera until the first photo. */ hint?: React.ReactNode } = {}) {
   const params = useParams<{ tagId: string }>()
   const navigate = useNavigate()
   const { session, loading } = useAuth()
@@ -80,6 +83,12 @@ export default function CapturePage() {
     const o = await getActiveOuting()
     return o ? { id: o.id, title: outingTitle(await db.events.get(o.id), o) } : null
   }, [], null)
+  // After saving: a nudge while the event has no field notes yet.
+  const notesFor = useLiveQuery(async () => {
+    const id = (await db.records.get(recordId))?.eventId
+    const e = id ? await db.events.get(id) : undefined
+    return e && e.createdBy === userId && !e.fieldData?.length ? e.id : null
+  }, [recordId, userId, savedStatus], null)
   const team = useTeam(outing?.id, userId)
   const hereNow = geo.fix ? { lat: geo.fix.lat, lng: geo.fix.lng } : null
   // Where the map opens while there is no GPS position.
@@ -93,7 +102,11 @@ export default function CapturePage() {
       (!!hereNow && distanceMetres(previousCapture, hereNow) > REUSE_METRES))
 
   // A mixed lot's species are listed on its page, not typed at capture.
-  const mixedLot = useLiveQuery(async () => (tagId ? (await db.specimens.get(tagId))?.kind === 'mixed_lot' : false), [tagId], false)
+  const kind = useLiveQuery(async () => (tagId ? (await db.specimens.get(tagId))?.kind : undefined), [tagId])
+  const mixedLot = kind === 'mixed_lot'
+  // An eDNA filter: the photo is of its serial number, and it has no species.
+  const filter = kind === 'edna_filter'
+  const [volume, setVolumeEntry] = useState(() => fromMl(null))
 
   const pending = useLiveQuery(
     () => db.records.where('status').anyOf('queued', 'syncing', 'error').count(),
@@ -159,7 +172,7 @@ export default function CapturePage() {
   )
   const inatAccount = useInatAccount()
   const inatPrefs = useInatPrefs()
-  const canShare = inatConfigured() && !!inatAccount
+  const canShare = inatConfigured() && !!inatAccount && !filter
   const alreadyShared = !!existingRecord?.inat
   const shareToInat = canShare && !alreadyShared && inatPrefs.shareOnCapture
 
@@ -208,6 +221,8 @@ export default function CapturePage() {
         eventId,
         focusScore: bestFocus,
       })
+      const ml = filter ? toMl(volume) : null
+      if (ml != null) await setVolume(tagId, ml)
     }
     await rememberLastSpecimen(tagId)
     if (shareToInat) {
@@ -323,7 +338,8 @@ export default function CapturePage() {
         </div>
       )}
 
-      {step === 'camera' && <CameraView onCapture={onCapture} />}
+      {hint && step === 'camera' && photos.length === 0 && !previousCapture && hint}
+      {step === 'camera' && <CameraView onCapture={onCapture} {...(filter ? { prompt: "Photograph the manufacturer's serial number" } : {})} />}
 
       {step === 'confirm-blurry' && previewUrl && (
         <div className="flex flex-1 flex-col">
@@ -355,17 +371,23 @@ export default function CapturePage() {
           <img src={previewUrl} className="min-h-0 flex-1 object-contain" />
           <div className="flex flex-col gap-3 p-4">
             <p className="text-center">
-              Does the physical tag in your photo read{' '}
-              <span className="font-mono text-lg font-bold">
-                {formatTagId(tagId)}
-              </span>
-              ?
+              {filter ? (
+                'Can you read the serial number in your photo?'
+              ) : (
+                <>
+                  Does the physical tag in your photo read{' '}
+                  <span className="font-mono text-lg font-bold">
+                    {formatTagId(tagId)}
+                  </span>
+                  ?
+                </>
+              )}
             </p>
             <button
               onClick={() => setStep('location')}
               className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold"
             >
-              Yes, it matches
+              {filter ? 'Yes, it is readable' : 'Yes, it matches'}
             </button>
             <div className="flex gap-3">
               <button
@@ -416,12 +438,14 @@ export default function CapturePage() {
               </button>
             </div>
           )}
-          <SpeciesInput
-            value={species}
-            taxon={taxon}
-            onChange={onSpecies}
-            className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
-          />
+          {!filter && (
+            <SpeciesInput
+              value={species}
+              taxon={taxon}
+              onChange={onSpecies}
+              className="rounded-lg border border-slate-300 bg-sky-50 px-4 py-3"
+            />
+          )}
           <input
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -470,6 +494,8 @@ export default function CapturePage() {
                   </p>
                   {mixedLot ? (
                     <p className="text-center text-sm text-slate-600">Mixed lot: list its species on the next page.</p>
+                  ) : filter ? (
+                    <VolumeInput value={volume} onChange={setVolumeEntry} />
                   ) : (
                     <SpeciesInput
                       value={species}
@@ -488,7 +514,7 @@ export default function CapturePage() {
           {inatToggle}
                   <button
                     onClick={() => value && void save(value)}
-                    disabled={!value}
+                    disabled={!value || (filter && toMl(volume) === undefined)}
                     className="rounded-lg bg-teal-700 text-white px-4 py-3 font-semibold disabled:opacity-50"
                   >
                     Save record
@@ -503,7 +529,7 @@ export default function CapturePage() {
       {step === 'saved' && (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
           <div className="text-5xl">✓</div>
-          <h1 className="text-xl font-bold">Saved</h1>
+          <h1 className="text-xl font-bold">{filter ? 'eDNA filter saved' : 'Saved'}</h1>
           <p className="text-sm text-slate-600">
             {savedStatus === 'synced'
               ? 'Uploaded to your collection.'
@@ -512,6 +538,11 @@ export default function CapturePage() {
           {mixedLot && (
             <Link to={`/specimen/${tagId}`} className="rounded-lg bg-teal-700 text-white px-5 py-3 font-semibold">
               List the species in this lot
+            </Link>
+          )}
+          {notesFor && (
+            <Link to={`/event/${notesFor}`} className="text-sm text-teal-700 underline">
+              Add field notes (optional)
             </Link>
           )}
           <div className="flex gap-3">

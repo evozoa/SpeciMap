@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { generateTagId } from '../lib/tagid'
 import { APP_ORIGIN, supabase } from '../lib/supabase'
-import type { PageSize, TagFormat } from '../tags/dimensions'
+import { EDNA_LABELS, type PageSize, type TagFormat } from '../tags/dimensions'
 import { cacheFormats } from '../tags/rank'
 
 interface BatchRow {
@@ -155,6 +155,9 @@ export default function TagsPage() {
         </Link>
         <h1 className="text-xl font-bold">Tag sheets</h1>
       </header>
+      <p className="text-sm text-slate-600">
+        You can always see what is recorded on specimen, subsample and eDNA filter tags you print, whoever uses them. To edit a record, ask its holder to transfer custody to you.
+      </p>
 
       <form onSubmit={(e) => void createBatch(e)} className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
@@ -184,6 +187,7 @@ export default function TagsPage() {
               <option value="insert">Insert (inside vial)</option>
               <option value="punch">Punch-hole (under cap)</option>
               <option value="insert_2ml">2mL tube insert</option>
+              <option value="edna">eDNA filter bag stickers</option>
               <option value="fieldsheet">Field sheets (one event per page)</option>
             </select>
           </label>
@@ -231,8 +235,9 @@ export default function TagsPage() {
         )}
         {error && <p className="text-sm text-red-700">{error}</p>}
         <p className="text-xs text-slate-600">
-          Print at 100% ("Actual Size") on waterproof laser paper. Each sheet
-          includes a 50mm calibration ruler — measure it before cutting.
+          {format === 'edna'
+            ? `For label sheets laid out as ${EDNA_LABELS[pageSize].name} (${EDNA_LABELS[pageSize].cols * EDNA_LABELS[pageSize].rows} per sheet). Print at 100% ("Actual Size"), first on plain paper, and hold it against a label sheet to check the fit.`
+            : 'Print at 100% ("Actual Size") on waterproof laser paper. Each sheet includes a 50mm calibration ruler — measure it before cutting.'}
         </p>
       </form>
 

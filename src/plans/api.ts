@@ -28,6 +28,7 @@ const FIELDS = {
   habitat: 'habitat',
   samplingProtocol: 'sampling_protocol',
   eventRemarks: 'event_remarks',
+  templates: 'templates',
 } as const satisfies Partial<Record<keyof LocalPlan, string>>
 
 const TEXT = new Set(['locality', 'waterBody', 'county', 'stateProvince', 'countryCode', 'habitat', 'samplingProtocol', 'eventRemarks'])

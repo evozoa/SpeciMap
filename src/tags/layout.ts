@@ -4,6 +4,7 @@
  * (bottom-left origin) at draw time.
  */
 import {
+  EDNA_LABELS,
   PAGE_MARGIN_MM,
   PAGE_SIZES,
   TAG_DIMS,
@@ -39,6 +40,28 @@ export function fitCount(spanMm: number, cellMm: number, gutterMm: number): numb
   return 1 + Math.floor((spanMm - cellMm) / (cellMm + gutterMm))
 }
 
+/** Stickers on pre-cut label sheets, row by row. */
+function layoutLabels(count: number, pageSize: PageSize): SheetLayout {
+  const s = EDNA_LABELS[pageSize]
+  const perPage = s.cols * s.rows
+  return {
+    pageSize,
+    format: 'edna',
+    cols: s.cols,
+    rows: s.rows,
+    perPage,
+    pageCount: Math.max(1, Math.ceil(count / perPage)),
+    slots: Array.from({ length: count }, (_, i) => ({
+      tagIndex: i,
+      page: Math.floor(i / perPage),
+      xMm: s.leftMm + (i % s.cols) * s.pitchXMm,
+      yMm: s.topMm + Math.floor((i % perPage) / s.cols) * s.pitchYMm,
+      wMm: s.w,
+      hMm: s.h,
+    })),
+  }
+}
+
 /**
  * Lay out `count` tags of the given format onto pages, row-major, centered
  * within the printable area.
@@ -48,6 +71,7 @@ export function layoutSheet(
   format: TagFormat,
   pageSize: PageSize,
 ): SheetLayout {
+  if (format === 'edna') return layoutLabels(count, pageSize)
   const page = PAGE_SIZES[pageSize]
   const tag = TAG_DIMS[format]
   const printableW = page.wMm - 2 * PAGE_MARGIN_MM

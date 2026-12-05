@@ -60,7 +60,7 @@ export const joinLink = (o: Pick<LocalOuting, 'id' | 'code'>) => `${APP_ORIGIN}/
 
 /** Join with a scanned code, or ask to join one found nearby (no code). */
 export async function startJoining(
-  input: { id: string; code: string | null; title?: string },
+  input: { id: string; code: string | null; title?: string; /** The teammate's field sheet scanned. */ sheet?: string },
   db: SpeciMapDB = defaultDb,
   now = new Date(),
 ) {
@@ -75,6 +75,7 @@ export async function startJoining(
         radiusM: DEFAULT_RADIUS_M,
         joinUntil: null,
         title: input.title ?? have?.title ?? '',
+        ...(input.sheet ? { sheet: input.sheet } : {}),
         at: now.toISOString(),
         error: null,
       })

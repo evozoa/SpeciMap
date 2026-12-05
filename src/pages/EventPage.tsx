@@ -1,15 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuth } from '../auth/AuthProvider'
-import { stashResumePath } from '../auth/resume'
 import { useGeoWatch } from '../capture/useGeoWatch'
 import { db, type LocalEvent, type LocalEventPhoto, type LocalPhoto } from '../db/schema'
 import {
   addEventPhoto,
   endEvent,
   getActiveEvent,
-  openFieldSheet,
   resumeEvent,
   setActiveEvent,
   setEventLocationIfMissing,
@@ -18,61 +16,18 @@ import {
 import { encodePhotoFile, keepOriginal } from '../lib/image'
 import { localInput } from '../lib/localInput'
 import { usePhotoUrl } from '../lib/photoUrl'
-import { getPrefs, usePrefs } from '../lib/prefs'
-import { formatTagId, parseTagId } from '../lib/tagid'
+import { usePrefs } from '../lib/prefs'
+import { formatTagId } from '../lib/tagid'
 import LocationPicker from '../map/LocationPicker'
 import { buildSpecimens } from '../specimens/view'
 import { useTeam } from '../outings/useTeam'
-import { getActiveOuting, outingTitle, setEventOuting } from '../outings/store'
+import { outingTitle, setEventOuting } from '../outings/store'
 import { eventSync } from '../sync/triggers'
-import { tagRole } from '../tags/rank'
+import FieldNotes from '../notes/FieldNotes'
 import PlanPrompt from '../plans/PlanPrompt'
 import OutingPage from './OutingPage'
 
 export const kick = () => void eventSync.kick()
-
-/** /e/:tagId, the URL in a field sheet's QR code: opens or starts its event. */
-export function FieldSheetScan() {
-  const { tagId: raw } = useParams<{ tagId: string }>()
-  const { session, loading } = useAuth()
-  const navigate = useNavigate()
-  const tagId = parseTagId(raw ?? '')
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (loading || !session || !tagId) return
-    void (async () => {
-      try {
-        const role = await tagRole(tagId)
-        if (role === 'specimen' || role === 'subsample') {
-          navigate(`/s/${tagId}`, { replace: true })
-          return
-        }
-        const [{ recordedBy }, { fieldNumberPrefix }] = await Promise.all([
-          getPrefs('exportPrefs'),
-          getPrefs('collectorPrefs'),
-        ])
-        const outing = await getActiveOuting()
-        const e = await openFieldSheet({ tagId, userId: session.user.id, recordedBy, fieldNumberPrefix, outingId: outing?.id })
-        kick()
-        navigate(`/event/${e.id}`, { replace: true })
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      }
-    })()
-  }, [loading, session, tagId, navigate])
-
-  if (!tagId) return <Navigate to={`/s/${raw ?? ''}`} replace />
-  if (!loading && !session) {
-    stashResumePath(`/e/${tagId}`)
-    return <Navigate to="/auth" replace />
-  }
-  return (
-    <div className="flex min-h-full items-center justify-center p-6 text-slate-600">
-      {error ?? 'Opening field sheet…'}
-    </div>
-  )
-}
 
 function SheetPhoto({ photo }: { photo: LocalEventPhoto }) {
   const url = usePhotoUrl(photo as unknown as LocalPhoto)
@@ -302,6 +257,8 @@ function FieldNotesPage() {
         <Field event={event} k="eventRemarks" label="eventRemarks" hint="Remarks" multiline />
       </Section>
 
+      <FieldNotes event={event} mine={mine} userId={session?.user.id} />
+
       <Section title="Location">
         <Field event={event} k="locality" label="locality" hint="Locality" placeholder="e.g. Tibbee Creek at Hwy 50 bridge" />
         <div className="grid grid-cols-2 gap-3">
@@ -332,7 +289,7 @@ function FieldNotesPage() {
         )}
       </Section>
 
-      <Section title="Field notes">
+      <Section title="Field sheet photos">
         {mine && (
           <p className="text-slate-600">
             Photograph the completed field sheet; the photos are linked as <i>fieldNotes</i>.

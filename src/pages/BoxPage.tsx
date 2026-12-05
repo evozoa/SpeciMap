@@ -41,6 +41,7 @@ async function describeItem(tagId: string): Promise<{ text: string; link: string
   const sub = await db.subsamples.get(tagId)
   if (sub) return { text: describeSubsample(sub), link: `/subsample/${tagId}` }
   const spec = await db.specimens.get(tagId)
+  if (spec?.kind === 'edna_filter') return { text: 'eDNA filter', link: `/specimen/${tagId}` }
   if (spec?.kind === 'mixed_lot') {
     return { text: `Mixed lot${spec.composition?.length ? `: ${spec.composition.map((p) => p.name).join(', ')}` : ''}`, link: `/specimen/${tagId}` }
   }
